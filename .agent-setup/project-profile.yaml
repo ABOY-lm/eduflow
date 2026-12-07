@@ -134,7 +134,7 @@ development:
   contribution:
     workflow: Work on a branch based on main; verify current state before editing if another change is in progress; make
       focused, compatible changes; run the relevant build and tests; commit and push only when explicitly requested,
-      using the GitHub account ABOYrbx and its noreply address; keep all outward-facing text in English.
+      using the GitHub account ABOY-lm and its noreply address; keep all outward-facing text in English.
 G-01: "Existing: root AGENTS.md and CLAUDE.md; .claude/ (5 agents, hooks, settings, 4 skills); .codex/ (5 agents,
   hooks); .agents/skills/ (24 skills); skills-lock.json. No docs/agents yet. Policy: adopt all existing setup; report
   any overlap as a conflict and never overwrite foreign files."

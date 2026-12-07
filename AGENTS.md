@@ -205,7 +205,7 @@ the web design in `apps/web/src/app/uber.css`.
   same files, verify the current state before editing; never overwrite
   changes blindly.
 - Commits and pushes, when explicitly requested, must use the GitHub account
-  `ABOYrbx` and its GitHub noreply address, not a real name or local machine
+  `ABOY-lm` and its GitHub noreply address, not a real name or local machine
   email.
 
 ## Out of scope
@@ -257,7 +257,7 @@ Current code and config → this file → the listed skills → `docs/agents/*` 
 
 ## Contribution
 
-Work on a branch based on main; verify current state before editing if another change is in progress; make focused, compatible changes; run the relevant build and tests; commit and push only when explicitly requested, using the GitHub account ABOYrbx and its noreply address; keep all outward-facing text in English.
+Work on a branch based on main; verify current state before editing if another change is in progress; make focused, compatible changes; run the relevant build and tests; commit and push only when explicitly requested, using the GitHub account ABOY-lm and its noreply address; keep all outward-facing text in English.
 
 ## Working rules
 

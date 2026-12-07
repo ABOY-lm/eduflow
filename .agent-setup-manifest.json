@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "setupVersion": "0.1.0",
-  "generatedAt": "2026-12-07T20:07:18.646Z",
+  "generatedAt": "2026-12-07T20:13:18.928Z",
   "profile": "monorepo",
   "clients": {
     "primary": "opencode",
@@ -15,7 +15,7 @@
     {
       "path": "AGENTS.md",
       "kind": "managed-block",
-      "hash": "sha256:aa9dc6bea6d4dce68402f68aa18f9d5eb45bab445ad2c3b0660cbd9c1e640039",
+      "hash": "sha256:814196ca3db76281e340137d77279103c206cd26dabd8a24d0b4575363204977",
       "template": "AGENTS.md",
       "blockId": "repo-agent-setup"
     },
