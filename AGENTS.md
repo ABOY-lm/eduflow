@@ -212,3 +212,78 @@ the web design in `apps/web/src/app/uber.css`.
 
 Do not add push notifications, file uploads from client applications,
 multi-user support, or production deployment unless explicitly requested.
+
+<!-- BEGIN:repo-agent-setup -->
+## Purpose
+
+A local, multi-platform dashboard that aggregates EduPage school data for web, Android and macOS.
+
+## Source of truth
+
+Current code and config → this file → the listed skills → `docs/agents/*` → model priors. Facts beat memory; code beats docs.
+
+## Repository map
+
+`apps/api` — owner: backend; NestJS JSON API and EduPage/fake providers
+`apps/web` — owner: web; Next.js web application
+`packages` — owner: shared; TypeScript contracts shared across clients
+`android` — owner: android; Kotlin/Compose Android app
+`mac` — owner: macos; SwiftUI macOS app
+`migration` — owner: release; installer scripts and migration docs
+`static/icons` — owner: design; source application icon
+
+
+## Boundaries
+
+- android/
+- mac/ and apps/web must never import each other; share only via packages/contracts; no feature may bypass the central ApiService/APIClient and TokenStore.
+
+
+## Commands
+
+- `npm install` — install (safe for agents)
+- `npm build` — build (safe for agents)
+- `npm test` — test (safe for agents)
+- `npm typecheck` — typecheck (safe for agents)
+- `npm test -- <file>` — testFocused (safe for agents)
+
+
+## Security
+
+- Auth: Bearer tokens for /api/v1 plus short-lived download tokens. Two-step 2FA: auth/login can return 2fa_required with a pending_token, exchanged at auth/2fa for a full token; pending tokens expire after 10 minutes. Login rate limit is 20 requests per IP per 10 minutes. A 401 from an invalid/expired token or EduPage 2FA requirement returns the user to login.
+- Sensitive data: Tokens, passwords, API/session credentials, private keys and signing keys, environment files, database/vault secrets; student school data (grades, attendance, messages, homework); and logs or caches that may contain any of these.
+- Destructive actions require explicit approval: Commits/pushes and destructive git operations; deleting or overwriting files and worktrees; database migrations/resets; sending real messages via compose/reply; running install.sh/run.sh or logging in against a real EduPage account.
+
+
+## Contribution
+
+Work on a branch based on main; verify current state before editing if another change is in progress; make focused, compatible changes; run the relevant build and tests; commit and push only when explicitly requested, using the GitHub account ABOYrbx and its noreply address; keep all outward-facing text in English.
+
+## Working rules
+
+1. Surface assumptions before writing code; read the code instead of asking what it already answers.
+2. Make the smallest change that satisfies the request; no orthogonal edits.
+3. Touch only what was asked; leave unrelated files and boundaries alone.
+4. Define success criteria, then loop until they are verified with evidence.
+5. After writing a plan or design, ask the next question yourself in this project; never end the turn and wait for the user to write a message.
+
+## Verification
+
+Run `npm test`, read the output, then run `repo-agent-setup doctor .`. Follow the `verification` skill.
+
+## Known contradictions and assumptions
+
+
+
+## Skills
+
+- `codebase-context` — architecture, package boundaries and pitfalls
+- `verification` — canonical checks, CI parity and evidence rules
+- `grill-plan` — stress-test assumptions before code
+- `test-driven-development` — failing test before implementation
+- `handoff` — carry intent and decisions to a fresh session
+- `superpowers-flow` — local brainstorm → plan → TDD → review
+- `design-system` — capture or design the UI system in DESIGN.md
+
+
+<!-- END:repo-agent-setup -->

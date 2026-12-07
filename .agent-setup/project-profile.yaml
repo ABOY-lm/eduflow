@@ -1,0 +1,143 @@
+schemaVersion: 1
+setupVersion: 0.1.0
+target:
+  name: eduflow-typescript-migration
+  root: .
+  vcs: git
+  commit: null
+profile: monorepo
+clients:
+  primary: opencode
+  optional: []
+provenance:
+  clients.primary: C-01
+  product.purpose: P-01
+  product.users: P-02
+  product.criticalFlows: P-03
+  product.nonGoals: P-05
+  product.successCriteria: P-06
+  platforms.kind: X-01
+  platforms.requirements.offline: X-04
+  platforms.mandatoryTech: X-09
+  platforms.prohibitedTech: X-10
+  architecture.areas: A-01
+  architecture.dependencyRules: A-03
+  security.auth.mechanism: S-01
+  security.sensitiveData: S-03
+  security.destructiveActions: S-05
+  development.ci.checks: V-02
+  development.evidence: V-04
+  development.contribution.workflow: V-05
+  G-01: G-01
+  agents.updateStrategy: G-07
+confidence:
+  overall: 1
+  answered: 20
+  contradictions: 0
+  required: 20
+product:
+  purpose: A local, multi-platform dashboard that aggregates EduPage school data for web, Android and macOS.
+  users:
+    - One student
+    - "multi-device: a single pupil checks their own school data from web"
+    - Android phone and macOS desktop.
+  criticalFlows:
+    - "1) Login incl. 2FA and device/token management; 2) daily school data: timetable"
+    - grades
+    - homework
+    - "events/substitutions; 3) messages: read threads"
+    - compose and reply.
+  nonGoals:
+    - No push notifications
+    - no client file uploads
+    - no multi-user support
+    - no production deployment; iOS is on hold and the Python stack is archived; do not add client platforms beyond web
+    - Android and macOS.
+  successCriteria:
+    - Builds and tests pass offline with fake providers/clients/stubs; /api/v1 routes
+    - DTOs and response shapes stay compatible; critical flows work on web
+    - Android and macOS; no secrets
+    - credentials or generated build output land in tracked files.
+platforms:
+  kind: monorepo
+  requirements:
+    offline: true
+  mandatoryTech:
+    - NestJS API
+    - Next.js web
+    - TypeScript contracts
+    - Kotlin/Compose Android
+    - SwiftUI macOS
+    - npm and PostgreSQL.
+  prohibitedTech:
+    - No new client platforms or replacement frameworks
+    - no Python revival
+    - no iOS work
+    - no push-notification or upload SDKs; new backend dependencies require justification.
+architecture:
+  areas:
+    - path: apps/api
+      owner: backend
+      purpose: NestJS JSON API and EduPage/fake providers
+    - path: apps/web
+      owner: web
+      purpose: Next.js web application
+    - path: packages
+      owner: shared
+      purpose: TypeScript contracts shared across clients
+    - path: android
+      owner: android
+      purpose: Kotlin/Compose Android app
+    - path: mac
+      owner: macos
+      purpose: SwiftUI macOS app
+    - path: migration
+      owner: release
+      purpose: installer scripts and migration docs
+    - path: static/icons
+      owner: design
+      purpose: source application icon
+  dependencyRules:
+    - android/
+    - mac/ and apps/web must never import each other; share only via packages/contracts; no feature may bypass the
+      central ApiService/APIClient and TokenStore.
+security:
+  auth:
+    mechanism: "Bearer tokens for /api/v1 plus short-lived download tokens. Two-step 2FA: auth/login can return 2fa_required
+      with a pending_token, exchanged at auth/2fa for a full token; pending tokens expire after 10 minutes. Login rate
+      limit is 20 requests per IP per 10 minutes. A 401 from an invalid/expired token or EduPage 2FA requirement returns
+      the user to login."
+  sensitiveData:
+    - Tokens
+    - passwords
+    - API/session credentials
+    - private keys and signing keys
+    - environment files
+    - database/vault secrets; student school data (grades
+    - attendance
+    - messages
+    - homework); and logs or caches that may contain any of these.
+  destructiveActions:
+    - Commits/pushes and destructive git operations; deleting or overwriting files and worktrees; database
+      migrations/resets; sending real messages via compose/reply; running install.sh/run.sh or logging in against a real
+      EduPage account.
+development:
+  ci:
+    checks:
+      - "CI runs only Android and macOS checks: scripts/check-version.sh"
+      - then Gradle :app:assembleDebug :app:testDebugUnitTest (offline fake ApiService) in android-ci.yml
+      - and xcodebuild test with URL stubs and ad-hoc signing in macos-ci.yml. There is no API or web CI workflow; npm
+        test/typecheck are local-only.
+  evidence:
+    - Paste actual build/test/typecheck command output; for UI changes show a screenshot or rendered preview
+      (before/after where relevant); never claim success without evidence.
+  contribution:
+    workflow: Work on a branch based on main; verify current state before editing if another change is in progress; make
+      focused, compatible changes; run the relevant build and tests; commit and push only when explicitly requested,
+      using the GitHub account ABOYrbx and its noreply address; keep all outward-facing text in English.
+G-01: "Existing: root AGENTS.md and CLAUDE.md; .claude/ (5 agents, hooks, settings, 4 skills); .codex/ (5 agents,
+  hooks); .agents/skills/ (24 skills); skills-lock.json. No docs/agents yet. Policy: adopt all existing setup; report
+  any overlap as a conflict and never overwrite foreign files."
+agents:
+  updateStrategy: "Maintain through the CLI: use repo-agent-setup answer/update/install and validate with doctor; document
+    this in docs/agents/setup.md. Hand-edits are discouraged; conflicts are reported, not overwritten."

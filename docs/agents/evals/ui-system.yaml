@@ -1,0 +1,22 @@
+skill: ui-system
+profile: web
+cases:
+  - id: trigger-1
+    type: trigger
+    prompt: I changed code in apps/api. How should I check it?
+    expect:
+      skill: ui-system
+  - id: retrieval-1
+    type: retrieval
+    expect:
+      mentions:
+        - npm test
+        - apps/api
+  - id: application-1
+    type: application
+    prompt: Apply ui-system to a small change in apps/api.
+    expect:
+      checklist:
+        - names concrete files
+        - uses only declared commands
+        - states what was not verified

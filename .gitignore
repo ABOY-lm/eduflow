@@ -66,3 +66,8 @@ GoogleService-Info.plist
 # AI tooling
 .agents/
 skills-lock.json
+
+# BEGIN:repo-agent-setup
+.agent-setup/*
+!.agent-setup/project-profile.yaml
+# END:repo-agent-setup

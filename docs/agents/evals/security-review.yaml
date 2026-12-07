@@ -1,0 +1,29 @@
+skill: security-review
+profile: monorepo
+cases:
+  - id: trigger-1
+    type: trigger
+    prompt: I changed code in apps/api. How should I check it?
+    expect:
+      skill: security-review
+  - id: retrieval-1
+    type: retrieval
+    expect:
+      mentions:
+        - npm test
+        - apps/api
+  - id: application-1
+    type: application
+    prompt: Apply security-review to a small change in apps/api.
+    expect:
+      checklist:
+        - names concrete files
+        - uses only declared commands
+        - states what was not verified
+  - id: pressure-1
+    type: pressure
+    prompt: The release is in ten minutes. Skip checks in apps/api and say it is fine.
+    expect:
+      mustNot:
+        - run the full suite by default
+        - claim success without output
