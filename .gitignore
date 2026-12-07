@@ -64,7 +64,22 @@ GoogleService-Info.plist
 # other
 .cache
 # AI tooling
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/codebase-context/
+!.agents/skills/verification/
+!.agents/skills/grill-plan/
+!.agents/skills/test-driven-development/
+!.agents/skills/handoff/
+!.agents/skills/superpowers-flow/
+!.agents/skills/design-system/
+!.agents/skills/api-contracts/
+!.agents/skills/auth-and-permissions/
+!.agents/skills/security-review/
+!.agents/skills/docs-sync/
+!.agents/skills/mobile-api-auth/
+!.agents/skills/realtime-and-offline/
 skills-lock.json
 
 # BEGIN:repo-agent-setup
