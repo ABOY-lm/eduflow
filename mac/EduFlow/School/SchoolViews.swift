@@ -29,6 +29,16 @@ public enum SchoolDates: Sendable {
     public static func shifted(_ date: Date, days: Int) -> Date {
         utc.date(byAdding: .day, value: days, to: date) ?? date
     }
+
+    /// Gegenstück zu `isoDay`: liest `yyyy-MM-dd` als UTC-Tag.
+    /// `nil` für fehlende oder fremde Werte, damit Aufrufer den Rohwert
+    /// weiterzeigen können.
+    public static func date(fromISO isoDay: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter.date(from: isoDay)
+    }
 }
 
 /// Fehlertolerantes Lesen einzelner Werte (unbekannte Felder ignoriert
@@ -111,6 +121,38 @@ public struct SchoolAgendaResponse: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case items, total
+    }
+}
+
+/// Agenda-Einträge eines Tages: eine Datumsüberschrift mit ihren Terminen.
+///
+/// Die Reihenfolge ist chronologisch nach `date` (`yyyy-MM-dd` sortiert
+/// lexikografisch wie zeitlich); Einträge ohne lesbares Datum folgen am
+/// Ende, damit nichts verschwindet.
+private struct SchoolAgendaDay: Identifiable {
+    let date: String
+    let items: [SchoolAgendaItem]
+
+    var id: String { date }
+
+    static func group(_ items: [SchoolAgendaItem]) -> [SchoolAgendaDay] {
+        let buckets = Dictionary(grouping: items, by: \.date)
+        return buckets.keys.sorted(by: chronological).compactMap { day in
+            guard let items = buckets[day] else { return nil }
+            return SchoolAgendaDay(date: day, items: items)
+        }
+    }
+
+    private static func chronological(_ lhs: String, _ rhs: String) -> Bool {
+        switch (SchoolDates.date(fromISO: lhs), SchoolDates.date(fromISO: rhs)) {
+        case let (left?, right?): return left == right ? lhs < rhs : left < right
+        case (.some, .none): return true
+        case (.none, .some): return false
+        case (.none, .none):
+            // Leere Daten hinter unbekannte, beide alphabetisch.
+            if lhs.isEmpty != rhs.isEmpty { return !lhs.isEmpty }
+            return lhs < rhs
+        }
     }
 }
 
@@ -296,6 +338,15 @@ private final class SchoolViewModel {
         await load(onSessionExpired: onSessionExpired)
     }
 
+    /// Setzt den Anker auf den heutigen Tag zurück (Agenda-Fenster und
+    /// Vertretungswoche). Steht er schon dort, entfällt der Neuabruf.
+    func goToday(onSessionExpired: () -> Void) async {
+        let today = SchoolDates.utc.startOfDay(for: Date())
+        guard SchoolDates.isoDay(today) != SchoolDates.isoDay(selectedDay) else { return }
+        selectedDay = today
+        await load(onSessionExpired: onSessionExpired)
+    }
+
     /// Merkt sich den ältesten Cache-Zeitpunkt (die schlechteste sichtbare
     /// Zahl bestimmt, was angezeigt wird).
     private func noteCached(_ savedAt: Date?) {
@@ -355,7 +406,7 @@ struct SchoolView: View {
                         Task { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
                     }
                 }
-                UberSegmented(options: SchoolTab.allCases, selection: $tab) { $0.displayName }
+                UberSegmented(options: SchoolTab.allCases, selection: $tab) { tabLabel($0) }
                 // Offline-Hinweis: Termine bleiben lesbar, nur ihre
                 // Herkunft wird benannt.
                 if vm.cachedAt != nil {
@@ -370,17 +421,18 @@ struct SchoolView: View {
                         .background(.red.opacity(0.08))
                         .clipShape(.rect(cornerRadius: 12))
                 }
-                if tab == .substitutions {
-                    HStack {
-                        PillButton(NSLocalizedString("school_prev_week", value: "← Previous week", comment: "Schule: Woche zurück"), style: .smallLight) {
-                            Task { await vm.moveWeek(-1, onSessionExpired: onSessionExpired) }
-                        }
-                        Spacer()
-                        Text(weekLabel(vm.selectedDay)).font(UberFont.text(12, weight: .semibold))
-                        Spacer()
-                        PillButton(NSLocalizedString("school_next_week", value: "Next →", comment: "Schule: Woche weiter"), style: .smallLight) {
-                            Task { await vm.moveWeek(1, onSessionExpired: onSessionExpired) }
-                        }
+                HStack {
+                    PillButton(NSLocalizedString("school_prev_week", value: "← Previous week", comment: "Schule: Woche zurück"), style: .smallLight) {
+                        Task { await vm.moveWeek(-1, onSessionExpired: onSessionExpired) }
+                    }
+                    Spacer()
+                    Text(weekLabel(vm.selectedDay)).font(UberFont.text(12, weight: .semibold))
+                    PillButton(NSLocalizedString("Today", value: "Today", comment: "Schule: auf heute zurücksetzen"), style: .smallLight) {
+                        Task { await vm.goToday(onSessionExpired: onSessionExpired) }
+                    }
+                    Spacer()
+                    PillButton(NSLocalizedString("school_next_week", value: "Next →", comment: "Schule: Woche weiter"), style: .smallLight) {
+                        Task { await vm.moveWeek(1, onSessionExpired: onSessionExpired) }
                     }
                 }
                 if vm.isLoading && vm.agenda.isEmpty && vm.substitutions.isEmpty {
@@ -405,29 +457,54 @@ struct SchoolView: View {
         if vm.agenda.isEmpty {
             emptyCard(NSLocalizedString("No school events or exams in this period.", value: "No school events or exams in this period.", comment: "Schule: keine Termine"))
         } else {
-            ForEach(vm.agenda) { item in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(kindTitle(item.kind)).font(UberFont.text(10, weight: .bold)).tracking(1)
-                            .foregroundStyle(EduFlowPalette.inkMuted(scheme))
-                        Spacer()
-                        Text(item.date).font(UberFont.text(12, weight: .semibold))
-                    }
-                    Text(item.title.isEmpty ? (item.text.isEmpty ? item.typeLabel : item.text) : item.title)
-                        .font(UberFont.text(15, weight: .semibold))
-                    let details = [item.subject, item.typeLabel, item.author]
-                        .filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !details.isEmpty {
-                        Text(details).font(UberFont.text(12)).foregroundStyle(EduFlowPalette.inkMuted(scheme))
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(SchoolAgendaDay.group(vm.agenda)) { day in
+                    VStack(alignment: .leading, spacing: 10) {
+                        dayHeading(day.date)
+                        ForEach(day.items) { item in
+                            agendaCard(item)
+                        }
                     }
                 }
-                .padding(15)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(EduFlowPalette.card(scheme))
-                .clipShape(.rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(EduFlowPalette.border(scheme), lineWidth: 1) }
             }
         }
+    }
+
+    /// Datumsüberschrift einer Tagesgruppe; der heutige Tag trägt zusätzlich
+    /// die lokalisierte Kennzeichnung aus dem bestehenden „Today“-Schlüssel.
+    private func dayHeading(_ date: String) -> some View {
+        HStack(spacing: 8) {
+            Text(dayTitle(date)).font(UberFont.text(13, weight: .bold))
+            if date == SchoolDates.isoDay(Date()) {
+                Text(NSLocalizedString("Today", value: "Today", comment: "Schule: heutiger Tag"))
+                    .font(UberFont.text(10, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(EduFlowPalette.surface2(scheme))
+                    .clipShape(.capsule)
+                    .overlay { Capsule().stroke(EduFlowPalette.border(scheme), lineWidth: 1) }
+            }
+            Spacer()
+        }
+    }
+
+    private func agendaCard(_ item: SchoolAgendaItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(kindTitle(item.kind)).font(UberFont.text(10, weight: .bold)).tracking(1)
+                .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+            Text(item.title.isEmpty ? (item.text.isEmpty ? item.typeLabel : item.text) : item.title)
+                .font(UberFont.text(15, weight: .semibold))
+            let details = [item.subject, item.typeLabel, item.author]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+            if !details.isEmpty {
+                Text(details).font(UberFont.text(12)).foregroundStyle(EduFlowPalette.inkMuted(scheme))
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(EduFlowPalette.card(scheme))
+        .clipShape(.rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).stroke(EduFlowPalette.border(scheme), lineWidth: 1) }
     }
 
     @ViewBuilder private var substitutionsContent: some View {
@@ -478,6 +555,37 @@ struct SchoolView: View {
         }
     }
 
+    /// Tab-Label mit der Anzahl der geladenen Einträge, wie auf Android:
+    /// Kalender zählt Termine, Vertretungen die Änderungen.
+    private func tabLabel(_ tab: SchoolTab) -> String {
+        let count: Int
+        switch tab {
+        case .agenda: count = vm.agenda.count
+        case .substitutions: count = vm.substitutions.reduce(0) { $0 + $1.changes.count }
+        }
+        return String(
+            format: NSLocalizedString("school_tab_count_format", value: "%1$@ · %2$d", comment: "Schule: Tab-Label mit Anzahl"),
+            tab.displayName,
+            count
+        )
+    }
+
+    /// Lokalisierte Tagesüberschrift (`EEEEdMMMM`), erstes Zeichen groß;
+    /// unbekannte Daten bleiben als Rohwert lesbar.
+    private func dayTitle(_ date: String) -> String {
+        guard let parsed = SchoolDates.date(fromISO: date) else {
+            return date.isEmpty
+                ? NSLocalizedString("school_agenda_undated", value: "No date", comment: "Schule: Termin ohne Datum")
+                : date
+        }
+        let formatter = DateFormatter()
+        formatter.locale = .autoupdatingCurrent
+        formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        let text = formatter.string(from: parsed)
+        guard !text.isEmpty else { return text }
+        return String(text.prefix(1)).uppercased(with: formatter.locale) + text.dropFirst()
+    }
+
     private func actionLabel(_ action: String) -> String {
         switch action {
         case "add": return NSLocalizedString("school_action_add", value: "NEW", comment: "Schule: neu")
@@ -490,6 +598,6 @@ struct SchoolView: View {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.dateFormat = "dd.MM.yyyy"
-        return String(format: NSLocalizedString("school_week_from", value: "Week of %@", comment: "Schule: Wochenlabel"), formatter.string(from: day))
+        return String(format: NSLocalizedString("school_week_from", value: "Week of %@", comment: "Schule: Wochenlabel"), formatter.string(from: SchoolDates.monday(of: day)))
     }
 }
