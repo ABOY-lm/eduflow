@@ -12,6 +12,7 @@ import SwiftUI
 /// stopped from `ContentView` based on login state and these toggles.
 struct NotificationsSection: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     let store: TokenStore
     private let deliverer: NotificationDelivering
     @State private var authorization: NotificationAuthorization = .notDetermined
@@ -76,6 +77,14 @@ struct NotificationsSection: View {
             }
         }
         .task { await refreshAuthorization() }
+        .onChange(of: scenePhase) { _, phase in
+            // Returning from System Settings: re-read the status so a
+            // freshly granted (or revoked) permission clears or shows
+            // the denied notice without leaving Settings.
+            if phase == .active {
+                Task { await refreshAuthorization() }
+            }
+        }
     }
 
     /// Toggle binding that also kicks off the (one-time) permission

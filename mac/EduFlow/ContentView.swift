@@ -109,7 +109,7 @@ struct ContentView: View {
             controller = existing
         } else {
             let tokenStore = store
-            let created = NotificationSchedulerController { categories in
+            let created = NotificationSchedulerController(deliverer: SystemNotificationDeliverer()) { categories in
                 NotificationScheduler(
                     engine: NotificationEngine(
                         client: tokenStore.makeClient(),

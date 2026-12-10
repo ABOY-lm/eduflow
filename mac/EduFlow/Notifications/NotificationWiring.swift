@@ -15,7 +15,9 @@ public enum NotificationLifecycle {
     }
 }
 
-/// Permission request flow for the settings toggles.
+/// Permission request flow, shared by the settings toggles and the
+/// first scheduler start (toggles default on, so the start is the
+/// first enable for users who never visit the toggle).
 ///
 /// Asks the system only when the status is still `notDetermined`
 /// (the first enable). Once the user has denied, macOS will not show
@@ -50,15 +52,26 @@ public enum NotificationSystemSettings {
 /// timers); logged out or fully disabled stops it. A fresh start polls
 /// immediately to establish the baseline; a category-only change just
 /// restarts the timer and waits for the next tick.
+///
+/// A fresh start also fires the one-time permission request through
+/// the injected deliverer (fire-and-forget, after `pollNow()` so the
+/// baseline is never blocked on the system dialog). The request
+/// itself is a no-op unless the status is still `notDetermined` —
+/// see `NotificationPermissionFlow`. Only the app layer supplies the
+/// system deliverer; this file never touches
+/// `UNUserNotificationCenter` directly and never prompts at init.
 public final class NotificationSchedulerController: @unchecked Sendable {
+    private let deliverer: NotificationDelivering
     private let makeScheduler: @Sendable (NotificationCategories) -> NotificationScheduler
     private let lock = NSLock()
     private var scheduler: NotificationScheduler?
     private var storedActiveCategories: NotificationCategories = .none
 
     public init(
+        deliverer: NotificationDelivering,
         makeScheduler: @escaping @Sendable (NotificationCategories) -> NotificationScheduler
     ) {
+        self.deliverer = deliverer
         self.makeScheduler = makeScheduler
     }
 
@@ -96,6 +109,15 @@ public final class NotificationSchedulerController: @unchecked Sendable {
         replacement.start()
         if !wasRunning {
             replacement.pollNow()
+            // First start with categories enabled is the first enable
+            // for default-on users, who may never toggle anything in
+            // Settings — ask now (once, and only when undecided).
+            // Fire-and-forget: the poll above keeps the baseline
+            // current even while the system prompt is unanswered.
+            let deliverer = self.deliverer
+            Task {
+                _ = await NotificationPermissionFlow.ensureAuthorization(deliverer: deliverer)
+            }
         }
     }
 
@@ -108,6 +130,9 @@ public final class NotificationSchedulerController: @unchecked Sendable {
     }
 
     deinit {
-        scheduler?.stop()
+        lock.lock()
+        let current = scheduler
+        lock.unlock()
+        current?.stop()
     }
 }

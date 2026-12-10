@@ -98,7 +98,9 @@ struct NotificationsWiringTests {
     func controllerLifecycle() async throws {
         let counter = WiringTickCounter()
         let factory = WiringSchedulerFactory(counter: counter)
-        let controller = NotificationSchedulerController { categories in
+        let controller = NotificationSchedulerController(
+            deliverer: WiringStubDeliverer(status: .authorized)
+        ) { categories in
             factory.make(categories: categories)
         }
         defer { controller.stop() }
@@ -152,6 +154,73 @@ struct NotificationsWiringTests {
         controller.sync(isLoggedIn: false, categories: .all)
         #expect(!controller.isRunning)
         #expect(factory.makeCount == 3)
+    }
+
+    // MARK: - Permission request on first scheduler start
+
+    @Test("First scheduler start requests permission exactly once when not determined")
+    func firstStartRequestsPermissionOnce() async throws {
+        let counter = WiringTickCounter()
+        let factory = WiringSchedulerFactory(counter: counter)
+        let deliverer = WiringStubDeliverer(status: .notDetermined, statusAfterRequest: .authorized)
+        let controller = NotificationSchedulerController(deliverer: deliverer) { categories in
+            factory.make(categories: categories)
+        }
+        defer { controller.stop() }
+
+        // Constructing the controller alone never prompts.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(deliverer.requestCount == 0)
+
+        // Logged out or fully disabled: no scheduler, no request.
+        controller.sync(isLoggedIn: false, categories: .all)
+        controller.sync(isLoggedIn: true, categories: .none)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(deliverer.requestCount == 0)
+        #expect(factory.makeCount == 0)
+
+        // First start (login with default-on categories — the path
+        // users who never open the toggles take): exactly one
+        // request, and the immediate poll is not blocked behind it.
+        controller.sync(isLoggedIn: true, categories: .all)
+        try await waitFor { deliverer.requestCount == 1 }
+        try await waitFor { counter.value >= 1 }
+        #expect(factory.makeCount == 1)
+
+        // Same state again, and a category-only change while
+        // running: neither asks again.
+        controller.sync(isLoggedIn: true, categories: .all)
+        controller.sync(isLoggedIn: true, categories: [.messages])
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(deliverer.requestCount == 1)
+
+        // A fresh start after stop finds the status decided
+        // (authorized by the first request) and does not re-ask.
+        controller.stop()
+        controller.sync(isLoggedIn: true, categories: .all)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(deliverer.requestCount == 1)
+    }
+
+    @Test("First scheduler start never prompts when permission already decided")
+    func firstStartDoesNotPromptWhenDecided() async throws {
+        for status in [NotificationAuthorization.authorized, .provisional, .denied] {
+            let counter = WiringTickCounter()
+            let factory = WiringSchedulerFactory(counter: counter)
+            let deliverer = WiringStubDeliverer(status: status)
+            let controller = NotificationSchedulerController(deliverer: deliverer) { categories in
+                factory.make(categories: categories)
+            }
+
+            controller.sync(isLoggedIn: true, categories: .all)
+            // The start really happened (immediate poll ran) …
+            try await waitFor { counter.value >= 1 }
+            #expect(controller.isRunning)
+            // … but no prompt was fired through the deliverer.
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(deliverer.requestCount == 0)
+            controller.stop()
+        }
     }
 
     // MARK: - Permission flow
