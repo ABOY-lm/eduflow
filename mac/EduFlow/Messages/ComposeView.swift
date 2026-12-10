@@ -84,12 +84,12 @@ public struct ComposeView: View {
                             .frame(minHeight: 120)
                         HStack {
                             Spacer()
-                            Text(verbatim: "\(vm.bodyCharacterCount)/\(ComposeViewModel.bodyMaxLength)")
+                            Text(verbatim: "\(vm.bodyUTF16Count)/\(ComposeViewModel.bodyMaxLength)")
                                 .font(UberFont.text(12))
                                 .foregroundStyle(vm.isBodyOverLimit ? EduFlowPalette.red : EduFlowPalette.inkMuted(scheme))
                         }
                         if vm.isBodyOverLimit {
-                            Text("Message is too long (maximum 5,000 characters).")
+                            Text(NSLocalizedString("compose_body_too_long", value: "Message is too long (maximum 5,000 characters).", comment: "Messages: compose body too long"))
                                 .font(UberFont.text(12))
                                 .foregroundStyle(EduFlowPalette.red)
                         }

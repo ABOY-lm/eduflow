@@ -55,7 +55,7 @@ struct ComposeLimitTests {
         #expect(!viewModel.canSend, "whitespace-only body must not send")
 
         viewModel.body = "Hallo"
-        #expect(viewModel.bodyCharacterCount == 5)
+        #expect(viewModel.bodyUTF16Count == 5)
         #expect(!viewModel.isBodyOverLimit)
         #expect(viewModel.canSend)
 
@@ -70,40 +70,50 @@ struct ComposeLimitTests {
         viewModel.selected.insert("Teacher7")
 
         viewModel.body = String(repeating: "a", count: 4999)
-        #expect(viewModel.bodyCharacterCount == 4999)
+        #expect(viewModel.bodyUTF16Count == 4999)
         #expect(!viewModel.isBodyOverLimit)
         #expect(viewModel.canSend)
 
         viewModel.body = String(repeating: "a", count: 5000)
-        #expect(viewModel.bodyCharacterCount == 5000)
+        #expect(viewModel.bodyUTF16Count == 5000)
         #expect(!viewModel.isBodyOverLimit)
         #expect(viewModel.canSend)
 
         viewModel.body = String(repeating: "a", count: 5001)
-        #expect(viewModel.bodyCharacterCount == 5001)
+        #expect(viewModel.bodyUTF16Count == 5001)
         #expect(viewModel.isBodyOverLimit)
         #expect(!viewModel.canSend, "past the limit the send button stays disabled")
     }
 
-    @Test("Body count uses grapheme clusters, not UTF-16 units")
+    @Test("Body count uses UTF-16 units like the server, Android and web")
     @MainActor
-    func bodyCountIsGraphemeCount() {
+    func bodyCountIsUTF16Count() {
         let viewModel = makeViewModel()
         viewModel.selected.insert("Teacher7")
 
-        // "é" written as e + combining acute is one grapheme cluster.
-        viewModel.body = String(repeating: "e\u{0301}", count: 5000)
-        #expect(viewModel.bodyCharacterCount == 5000)
+        // An emoji is one grapheme cluster but two UTF-16 units (surrogate
+        // pair): 2500 emoji exactly fill the 5000-unit limit, 2501 exceed it.
+        viewModel.body = String(repeating: "😀", count: 2500)
+        #expect(viewModel.body.utf16.count == 5000)
+        #expect(viewModel.bodyUTF16Count == 5000)
+        #expect(!viewModel.isBodyOverLimit)
         #expect(viewModel.canSend)
 
-        viewModel.body = String(repeating: "e\u{0301}", count: 5001)
-        #expect(viewModel.bodyCharacterCount == 5001)
+        viewModel.body = String(repeating: "😀", count: 2501)
+        #expect(viewModel.bodyUTF16Count == 5002)
+        #expect(viewModel.isBodyOverLimit)
         #expect(!viewModel.canSend)
 
-        // An emoji is one grapheme cluster (two UTF-16 units).
-        viewModel.body = String(repeating: "😀", count: 5000)
-        #expect(viewModel.bodyCharacterCount == 5000)
+        // Decomposed "é" (e + combining acute U+0301) is one grapheme
+        // cluster but also two UTF-16 units.
+        viewModel.body = String(repeating: "e\u{0301}", count: 2500)
+        #expect(viewModel.body.utf16.count == 5000)
+        #expect(viewModel.bodyUTF16Count == 5000)
         #expect(viewModel.canSend)
+
+        viewModel.body = String(repeating: "e\u{0301}", count: 2501)
+        #expect(viewModel.bodyUTF16Count == 5002)
+        #expect(!viewModel.canSend)
     }
 
     @Test("Recipient search still matches the name case-insensitively")

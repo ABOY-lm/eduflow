@@ -426,11 +426,14 @@ public final class ComposeViewModel {
         )
     }
 
-    /// Grapheme-cluster count of the body as typed (`String.count`):
-    /// a composed "é" (e + combining accent) and an emoji each count as 1.
-    public var bodyCharacterCount: Int { body.count }
+    /// UTF-16 unit count of the body as typed (`body.utf16.count`), matching
+    /// the server (`slice(0, 5000)`), Android (`take`/`length` on `Char`) and
+    /// the web (`maxLength`): an emoji counts as 2 units, a decomposed "é"
+    /// (e + combining accent) as 2. Counting graphemes instead would let
+    /// 5000 emoji pass here and be silently truncated to 2500 server-side.
+    public var bodyUTF16Count: Int { body.utf16.count }
 
-    public var isBodyOverLimit: Bool { bodyCharacterCount > Self.bodyMaxLength }
+    public var isBodyOverLimit: Bool { bodyUTF16Count > Self.bodyMaxLength }
 
     public var canSend: Bool {
         !selected.isEmpty
