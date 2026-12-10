@@ -148,6 +148,32 @@ import Testing
         #expect(OnboardingState.shouldShow(isLoggedIn: false, in: made.defaults))
     }
 
+    @Test("Completing a future stored version never downgrades it")
+    func completionNeverDowngradesFutureVersion() throws {
+        let made = try #require(makeDefaults())
+        defer { cleanUp(made) }
+        seed(legacy: false, version: 99, in: made.defaults)
+        OnboardingState.complete(in: made.defaults)
+        #expect(made.defaults.integer(forKey: OnboardingState.versionKey) == 99)
+        #expect(OnboardingState.isCompleted(in: made.defaults))
+        #expect(!OnboardingState.shouldShow(isLoggedIn: false, in: made.defaults))
+    }
+
+    @Test("Logged-in shouldShow check does not migrate yet; logged-out read migrates to 1")
+    func loggedInCheckDoesNotMigrateYet() throws {
+        let made = try #require(makeDefaults())
+        defer { cleanUp(made) }
+        seed(legacy: true, version: nil, in: made.defaults)
+        // shouldShow short-circuits while logged in, so no migration write.
+        #expect(!OnboardingState.shouldShow(isLoggedIn: true, in: made.defaults))
+        #expect(made.defaults.object(forKey: OnboardingState.versionKey) == nil)
+        #expect(made.defaults.bool(forKey: OnboardingState.legacyFlagKey))
+        // The first logged-out completed-version read migrates to 1.
+        #expect(OnboardingState.completedVersion(in: made.defaults) == 1)
+        #expect(made.defaults.integer(forKey: OnboardingState.versionKey) == 1)
+        #expect(OnboardingState.shouldShow(isLoggedIn: false, in: made.defaults))
+    }
+
     @Test("shouldShow never shows while logged in, regardless of version")
     func shouldShowLoggedInSemanticsUnchanged() throws {
         for version in [0, 1, 2, 99] {

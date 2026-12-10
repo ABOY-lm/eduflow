@@ -123,9 +123,10 @@ public enum OnboardingState {
         completedVersion(in: defaults) >= currentOnboardingVersion
     }
 
-    /// Marks the current onboarding version as completed.
+    /// Marks the current onboarding version as completed. A higher
+    /// already-stored version (e.g. from a newer build) is never downgraded.
     public static func complete(in defaults: UserDefaults = .standard) {
-        defaults.set(currentOnboardingVersion, forKey: versionKey)
+        defaults.set(max(completedVersion(in: defaults), currentOnboardingVersion), forKey: versionKey)
     }
 
     /// Resets the introduction for another run (developer "Run onboarding

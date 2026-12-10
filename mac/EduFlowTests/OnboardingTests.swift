@@ -12,15 +12,20 @@ import Testing
 struct OnboardingTests {
 
     private func withCleanFlag(_ work: () throws -> Void) rethrows {
-        let hadFlag = UserDefaults.standard.bool(forKey: OnboardingState.flagKey)
-        UserDefaults.standard.removeObject(forKey: OnboardingState.flagKey)
+        // Both keys: the versioned Int flag and the legacy V1 boolean.
+        // Saved/restored as objects so types (2 vs true) survive intact.
+        let keys = [OnboardingState.versionKey, OnboardingState.legacyFlagKey]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
         defer {
-            if hadFlag {
-                UserDefaults.standard.set(true, forKey: OnboardingState.flagKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: OnboardingState.flagKey)
+            for (key, value) in zip(keys, saved) {
+                if let value {
+                    UserDefaults.standard.set(value, forKey: key)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: key)
+                }
             }
         }
+        for key in keys { UserDefaults.standard.removeObject(forKey: key) }
         try work()
     }
 
