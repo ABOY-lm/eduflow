@@ -75,7 +75,7 @@ public enum MessagePreview: Sendable {
 /// „Ungelesen“ ist lokal (gesehene IDs in den UserDefaults), weil der
 /// Server kein Ungelesen-Kennzeichen führt (wie im Web über Gesehen-Dateien
 /// und in Android über `seenMessagesFlow`): Thread-Öffnen markiert sofort
-/// als gesehen, „Alle als gelesen“ übernimmt zusätzlich alle sichtbaren IDs.
+/// als gesehen, „Alle als gelesen“ übernimmt zusätzlich alle geladenen IDs.
 @MainActor
 @Observable
 public final class MessagesViewModel {
@@ -88,6 +88,12 @@ public final class MessagesViewModel {
     /// Absender-Einschränkung (leer = alle). Wird clientseitig gefiltert,
     /// weil der Server keinen Absender-Parameter kennt.
     public var sender = ""
+    /// Only unread messages (locally seen IDs, no server flag). Combinable
+    /// with the server-side type filter and the sender filter.
+    public var unreadOnly = false
+    /// Only messages with attachments (`attachments` on the DTO).
+    /// Combinable with the other filters.
+    public var withFilesOnly = false
     public var isLoading = false
     /// Zeitpunkt der zuletzt geladenen Liste, falls sie aus dem lokalen
     /// Cache kam (Backend neu gestartet oder nicht erreichbar).
@@ -132,15 +138,29 @@ public final class MessagesViewModel {
         return found.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
-    /// Sichtbare Liste: Server-Treffer plus Absender- und Textfilter lokal.
+    /// Sichtbare Liste: Server-Treffer plus Absender-, Ungelesen- und
+    /// Mit-Dateien-Filter lokal (der Typ bleibt serverseitig).
     ///
     /// Der Server sucht nur im Text (`q`); Absender und ein Teil des Textes
     /// werden hier ergänzt, damit „Berger“ auch Nachrichten von Ms. Berger
-    /// findet, deren Betreff den Namen nicht enthält.
+    /// findet, deren Betreff den Namen nicht enthält. Alle lokalen Filter
+    /// greifen kombinierbar (UND), Ungelesen wird aus `seenIds` abgeleitet.
     public var visibleItems: [MessageDTO] {
         let trimmedSender = sender.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedSender.isEmpty else { return items }
-        return items.filter { $0.author.localizedCaseInsensitiveCompare(trimmedSender) == .orderedSame }
+        guard !trimmedSender.isEmpty || unreadOnly || withFilesOnly else { return items }
+        return items.filter { message in
+            if !trimmedSender.isEmpty,
+               message.author.localizedCaseInsensitiveCompare(trimmedSender) != .orderedSame {
+                return false
+            }
+            if unreadOnly, seenIds.contains(message.id) {
+                return false
+            }
+            if withFilesOnly, message.attachments.isEmpty {
+                return false
+            }
+            return true
+        }
     }
 
     /// Textsuche, die Sender mit einbezieht (für die lokale Ergänzung).
@@ -261,6 +281,9 @@ public final class MessagesViewModel {
         do {
             let marked = try await repo().markRead()
             markedMessage = String(format: NSLocalizedString("messages_marked_read", value: "%d marked as read.", comment: "Nachrichten: als gelesen markiert"), marked)
+            // All loaded items, not just visibleItems: the server marks
+            // everything read, so local seen state must match — an active
+            // unread filter (alone or combined) therefore empties.
             seenIds.formUnion(items.map(\.id))
             persistSeen()
         } catch let apiError as APIError {

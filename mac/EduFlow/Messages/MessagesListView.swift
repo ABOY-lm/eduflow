@@ -113,7 +113,60 @@ public struct MessagesView: View {
                     action: onCompose
                 )
             }
+            // Local toggles (like Android's chips, but combinable here
+            // instead of mutually exclusive): no reload, `visibleItems`
+            // in the view model applies them together with the sender
+            // filter on the already loaded list.
+            HStack(spacing: 8) {
+                filterTogglePill(
+                    title: NSLocalizedString("messages_filter_unread", value: "Unread", comment: "Nachrichten: Filter ungelesen"),
+                    isOn: vm.unreadOnly
+                ) {
+                    vm.unreadOnly.toggle()
+                }
+                filterTogglePill(
+                    title: NSLocalizedString("messages_filter_files", value: "With files", comment: "Nachrichten: Filter mit Dateien"),
+                    isOn: vm.withFilesOnly
+                ) {
+                    vm.withFilesOnly.toggle()
+                }
+                Spacer()
+            }
         }
+    }
+
+    /// Toggle pill for the local unread / with-files filters. Styled
+    /// like the selected type pill (accent fill) when on, surface fill
+    /// with a border when off.
+    private func filterTogglePill(title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(UberFont.text(12, weight: .semibold))
+                .foregroundStyle(isOn ? accent.resolvedInk(scheme) : EduFlowPalette.inkMuted(scheme))
+                .padding(.vertical, 5)
+                .padding(.horizontal, 10)
+                .background(isOn ? accent.resolved(scheme) : EduFlowPalette.surface2(scheme))
+                .clipShape(.capsule)
+                .overlay {
+                    Capsule().stroke(isOn ? Color.clear : EduFlowPalette.border(scheme), lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? [.isSelected] : [])
+    }
+
+    /// Empty-list text for the active local filters (Android wording):
+    /// a specific hint only when it is unambiguous, generic otherwise.
+    private var listEmptyText: String {
+        if vm.unreadOnly && !vm.withFilesOnly && !vm.items.isEmpty && vm.unreadCount == 0 {
+            return NSLocalizedString("messages_empty_unread", value: "All read. Well done.", comment: "Nachrichten: leer, alles gelesen")
+        }
+        if vm.withFilesOnly && !vm.unreadOnly && !vm.items.isEmpty
+            && vm.items.allSatisfy({ $0.attachments.isEmpty }) {
+            return NSLocalizedString("messages_empty_files", value: "No messages with files.", comment: "Nachrichten: leer, keine Dateien")
+        }
+        return NSLocalizedString("messages_empty", value: "No messages.", comment: "Nachrichten: leer")
     }
 
     /// Absender einschränken. Eigene Pille mit eigenem Popover — bewusst
@@ -249,7 +302,7 @@ public struct MessagesView: View {
                         .frame(maxWidth: .infinity)
                         .padding(48)
                 } else if vm.visibleItems.isEmpty {
-                    Text(NSLocalizedString("messages_empty", value: "No messages.", comment: "Nachrichten: leer"))
+                    Text(listEmptyText)
                         .font(UberFont.text(15))
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                         .frame(maxWidth: .infinity)
