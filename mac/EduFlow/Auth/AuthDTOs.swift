@@ -57,12 +57,15 @@ public struct MeInfo: Decodable, Sendable {
 
 /// Ein Gerät: eigener Token-Datensatz ohne Secrets (`api/core.py`
 /// `list_user_tokens`: `{id, short, device, created, expires}`).
+/// `id` ist serverseitig der SHA-256-Hash des Zugriffs-Tokens. Nur der
+/// Fake-Anbieter schickt zusätzlich `current` (eigene Sitzung).
 public struct DeviceInfo: Decodable, Sendable {
     public var id: String = ""
     public var short: String = ""
     public var device: String = ""
     public var created: String = ""
     public var expires: String = ""
+    public var current: Bool?
 
     public init() {}
 
@@ -73,10 +76,11 @@ public struct DeviceInfo: Decodable, Sendable {
         device = (try? box.decodeIfPresent(String.self, forKey: .device)) ?? ""
         created = (try? box.decodeIfPresent(String.self, forKey: .created)) ?? ""
         expires = (try? box.decodeIfPresent(String.self, forKey: .expires)) ?? ""
+        current = try? box.decodeIfPresent(Bool.self, forKey: .current)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, short, device, created, expires
+        case id, short, device, created, expires, current
     }
 }
 
