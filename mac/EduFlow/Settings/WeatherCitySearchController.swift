@@ -7,7 +7,9 @@ import Foundation
 /// new input and late results for a superseded query are discarded (task
 /// cancellation plus a generation counter). Errors only set
 /// `errorMessage` — the rest of the settings screen stays usable and a
-/// manually typed city can still be saved.
+/// manually typed city can still be saved. Session errors
+/// (`needsReLogin`) escalate via `onSessionExpired` instead, like the
+/// sibling view models: back to login, no inline error.
 @MainActor
 @Observable
 public final class WeatherCitySearchController {
@@ -26,23 +28,38 @@ public final class WeatherCitySearchController {
     public let debounceDuration: Duration
 
     private let search: (String) async throws -> [WetterCitySuggestion]
+    /// Logged-in check for the session-expiry decision (live store value).
+    private let isLoggedIn: () -> Bool
+    /// Fired when a search fails with a session error that forces logout.
+    private let onSessionExpired: () -> Void
     private var task: Task<Void, Never>?
     private var generation = 0
 
     public init(
         debounce: Duration = .milliseconds(250),
-        search: @escaping (String) async throws -> [WetterCitySuggestion]
+        search: @escaping (String) async throws -> [WetterCitySuggestion],
+        isLoggedIn: @escaping () -> Bool = { true },
+        onSessionExpired: @escaping () -> Void = {}
     ) {
         self.debounceDuration = debounce
         self.search = search
+        self.isLoggedIn = isLoggedIn
+        self.onSessionExpired = onSessionExpired
     }
 
     /// Search backed by `MetaRepository` over the shared API client.
-    public init(client: APIClient, debounce: Duration = .milliseconds(250)) {
+    public init(
+        client: APIClient,
+        debounce: Duration = .milliseconds(250),
+        isLoggedIn: @escaping () -> Bool = { true },
+        onSessionExpired: @escaping () -> Void = {}
+    ) {
         self.debounceDuration = debounce
         self.search = { query in
             try await MetaRepository(client: client).searchCities(query: query)
         }
+        self.isLoggedIn = isLoggedIn
+        self.onSessionExpired = onSessionExpired
     }
 
     /// Report a new field value. Cancels any pending/in-flight search;
@@ -79,6 +96,16 @@ public final class WeatherCitySearchController {
                 return
             } catch let apiError as APIError {
                 guard generation == self.generation, !Task.isCancelled else { return }
+                if SessionRecovery.forceLogout(error: apiError, isLoggedIn: isLoggedIn()) {
+                    // Session expired: same handling as the sibling view
+                    // models (clear + back to login), no inline error.
+                    suggestions = []
+                    isSearching = false
+                    searchCompleted = false
+                    errorMessage = nil
+                    onSessionExpired()
+                    return
+                }
                 suggestions = []
                 isSearching = false
                 searchCompleted = true

@@ -224,6 +224,45 @@ struct WeatherSearchTests {
         #expect(!controller.isSearching)
     }
 
+    @Test("Expired session escalates to the callback instead of an inline error")
+    @MainActor
+    func sessionExpiredEscalates() async throws {
+        let recorder = QueryRecorder()
+        let controller = WeatherCitySearchController(
+            debounce: .milliseconds(20),
+            search: { _ in
+                throw APIError(code: "TOKEN_EXPIRED", message: "expired", httpStatus: 401)
+            },
+            isLoggedIn: { true },
+            onSessionExpired: { recorder.record("expired") }
+        )
+        controller.queryChanged("berlin")
+        try await waitUntil { recorder.recorded == ["expired"] }
+        #expect(controller.errorMessage == nil)
+        #expect(controller.suggestions.isEmpty)
+        #expect(!controller.isSearching)
+        #expect(!controller.searchCompleted)
+    }
+
+    @Test("Non-auth errors stay inline and do not fire the callback")
+    @MainActor
+    func nonAuthErrorStaysInline() async throws {
+        let recorder = QueryRecorder()
+        let controller = WeatherCitySearchController(
+            debounce: .milliseconds(20),
+            search: { _ in
+                throw APIError(code: "UPSTREAM", message: "boom", httpStatus: 502)
+            },
+            isLoggedIn: { true },
+            onSessionExpired: { recorder.record("expired") }
+        )
+        controller.queryChanged("berlin")
+        try await waitUntil { controller.errorMessage == "boom" }
+        #expect(recorder.recorded.isEmpty)
+        #expect(controller.suggestions.isEmpty)
+        #expect(controller.searchCompleted)
+    }
+
     @Test("Selecting returns the save query, clears results and cancels pending searches")
     @MainActor
     func selectCancelsAndReturnsQuery() async throws {

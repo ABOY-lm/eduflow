@@ -72,14 +72,28 @@ struct OverviewSection: View {
             get: { vm.values.wetterCity },
             set: { newValue in
                 vm.values.wetterCity = newValue
-                weatherSearch?.queryChanged(newValue)
+                // No search while saving: save completion replaces the
+                // values wholesale, so a search started now would apply
+                // results for text the field no longer shows.
+                if !vm.isSaving {
+                    weatherSearch?.queryChanged(newValue)
+                }
             }
         )
     }
 
     private func ensureWeatherSearchController() {
         guard weatherSearch == nil else { return }
-        weatherSearch = WeatherCitySearchController(client: store.makeClient())
+        let store = self.store
+        // Session-expiry handling mirrors SettingsViewModel: clear the
+        // store, and ContentView's observation of `isLoggedIn` routes to
+        // login (its onSessionExpired does the same `selection = .login`,
+        // which is not reachable from this section).
+        weatherSearch = WeatherCitySearchController(
+            client: store.makeClient(),
+            isLoggedIn: { store.isLoggedIn },
+            onSessionExpired: { store.clear() }
+        )
     }
 
     /// Picking writes the suggestion's query into `wetterCity` directly;
@@ -95,7 +109,7 @@ struct OverviewSection: View {
     private var weatherCitySuggestions: some View {
         if let search = weatherSearch {
             if search.isSearching {
-                Text("Searching cities…")
+                Text(NSLocalizedString("settings_weather_searching", value: "Searching cities…", comment: "Einstellungen: Wetter-Stadtsuche läuft"))
                     .font(UberFont.text(12))
                     .foregroundStyle(EduFlowPalette.inkMuted(scheme))
             }
@@ -104,7 +118,7 @@ struct OverviewSection: View {
                     .font(UberFont.text(12))
                     .foregroundStyle(EduFlowPalette.red)
             } else if search.searchCompleted && search.suggestions.isEmpty {
-                Text("No cities found")
+                Text(NSLocalizedString("settings_weather_none", value: "No cities found", comment: "Einstellungen: Wetter-Stadtsuche ohne Treffer"))
                     .font(UberFont.text(12))
                     .foregroundStyle(EduFlowPalette.inkMuted(scheme))
             }
