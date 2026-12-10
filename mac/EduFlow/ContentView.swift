@@ -33,6 +33,15 @@ struct ContentView: View {
     /// Notification scheduler (issue #10): created lazily on first sync
     /// and kept running only while logged in with a category enabled.
     @State private var notificationSchedulerController: NotificationSchedulerController?
+    /// Queued notification taps (issue #21): the tap delegate enqueues
+    /// here when the matching screen cannot be opened yet (cold start,
+    /// logged out); applied below on appear, on login, and on arrival.
+    @State private var notificationTapCoordinator = NotificationTapCoordinator.shared
+    /// Item id of the last applied messages tap, retained so the
+    /// messages list can select/highlight it once it consumes the
+    /// pending selection (the list only gets the route today — see
+    /// `NotificationTapCategory.route`); cleared when leaving Messages.
+    @State private var pendingNotificationMessageID: String?
 
     private var isOnboarding: Bool {
         OnboardingState.shouldShow(isLoggedIn: store.isLoggedIn)
@@ -60,10 +69,14 @@ struct ContentView: View {
                 .overlay(alignment: .topLeading) {
                     TopBarScrollObserver(state: topBarCollapse, token: topBarScrollToken)
                 }
-                .onChange(of: selection) { _, _ in
+                .onChange(of: selection) { _, newSelection in
                     // Neue Seite beginnt oben → Leiste wieder groß.
                     topBarCollapse.reset()
                     topBarScrollToken += 1
+                    // Leaving Messages drops the queued message selection.
+                    if newSelection != .messages {
+                        pendingNotificationMessageID = nil
+                    }
                 }
             } else {
                 detailView(for: selection ?? .login)
@@ -76,10 +89,21 @@ struct ContentView: View {
                 selection = store.isLoggedIn ? .overview : .login
             }
             syncNotificationScheduler()
+            // A tap queued before the UI existed (cold start) applies
+            // now; logged out it stays queued until the login below.
+            applyPendingNotificationTap()
         }
         .onChange(of: store.isLoggedIn) { _, loggedIn in
             selection = loggedIn ? .overview : .login
             syncNotificationScheduler()
+            if loggedIn {
+                applyPendingNotificationTap()
+            }
+        }
+        .onChange(of: notificationTapCoordinator.pendingIntent) { _, _ in
+            // Tap arrived while logged in and ready: open its screen
+            // right away (logged out it stays queued for the login flip).
+            applyPendingNotificationTap()
         }
         .onChange(of: store.notificationCategories) { _, _ in
             // Toggled in Settings: start, restart with the new set, or
@@ -124,6 +148,19 @@ struct ContentView: View {
             isLoggedIn: store.isLoggedIn,
             categories: store.notificationCategories
         )
+    }
+
+    /// Drain a queued notification tap (issue #21) into the matching
+    /// screen. Apply-once: the coordinator clears on take. While
+    /// logged out nothing is taken, so the tap survives until login.
+    private func applyPendingNotificationTap() {
+        guard store.isLoggedIn,
+              let intent = notificationTapCoordinator.takePendingIntent()
+        else { return }
+        pendingNotificationMessageID = intent.category == .messages
+            ? intent.itemID
+            : nil
+        selection = intent.route
     }
 
     @ViewBuilder

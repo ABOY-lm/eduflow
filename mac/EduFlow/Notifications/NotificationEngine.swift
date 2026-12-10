@@ -134,7 +134,9 @@ public struct NotificationEngine: Sendable {
         return NotificationPayload(
             id: "de.eduflow.notification.message.\(item.id)",
             title: title.isEmpty ? NotificationStrings.newMessageTitle : title,
-            body: Self.messageLine(item.text)
+            body: Self.messageLine(item.text),
+            category: .messages,
+            itemID: String(item.id)
         )
     }
 
@@ -149,7 +151,9 @@ public struct NotificationEngine: Sendable {
         return NotificationPayload(
             id: "de.eduflow.notification.homework.\(item.id)",
             title: NotificationStrings.newHomeworkTitle,
-            body: body
+            body: body,
+            category: .homework,
+            itemID: String(item.id)
         )
     }
 
@@ -166,7 +170,9 @@ public struct NotificationEngine: Sendable {
         return NotificationPayload(
             id: "de.eduflow.notification.grade.\(item.id?.raw ?? "")",
             title: NotificationStrings.newGradeTitle,
-            body: body
+            body: body,
+            category: .grades,
+            itemID: item.id?.raw ?? ""
         )
     }
 
