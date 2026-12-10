@@ -35,6 +35,7 @@ public struct SettingsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(48)
                 } else {
+                    AccountSection()
                     StartSection(vm: vm)
                     TimeFormatSection(vm: vm)
                     NavigationSection()
