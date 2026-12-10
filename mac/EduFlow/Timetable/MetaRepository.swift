@@ -42,6 +42,34 @@ public struct MetaRepository: Sendable {
         )
     }
 
+    /// Maximum length of a city-search query (server-side slice, as in
+    /// Android's `take(100)`).
+    public static let maxSearchQueryLength = 100
+
+    /// Search query as sent to the server: trimmed, at most 100 chars.
+    public static func normalizedSearchQuery(_ raw: String) -> String {
+        String(
+            raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(maxSearchQueryLength)
+        )
+    }
+
+    /// Weather city search (`GET /wetter/suche?q=`, at least 2 chars).
+    ///
+    /// Live search (no cache fallback): suggestions must reflect the
+    /// current input. Shorter queries return `[]` without a request, like
+    /// the server. Cancellation propagates through `APIClient`.
+    public func searchCities(query: String) async throws -> [WetterCitySuggestion] {
+        let trimmed = Self.normalizedSearchQuery(query)
+        guard trimmed.count >= 2 else { return [] }
+        let data = try await client.get(
+            APIClient.Paths.wetterSuche,
+            query: [URLQueryItem(name: "q", value: trimmed)]
+        )
+        let response = try APIClient.decode(WetterCitySearchResponse.self, from: data)
+        return (response.items ?? []).filter { !$0.saveQuery.isEmpty }
+    }
+
     /// Wetter plus Zeitpunkt (nil = frisch vom Server).
     public struct CachedWeather: Sendable {
         public let response: WetterResponse
