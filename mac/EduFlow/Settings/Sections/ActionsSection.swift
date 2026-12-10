@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Settings section: save, reload, cache, devices and sign out.
 struct ActionsSection: View {
+    @Environment(\.colorScheme) private var scheme
     @Bindable var vm: SettingsViewModel
     let onSessionExpired: () -> Void
     let onDevices: () -> Void
@@ -30,6 +31,9 @@ struct ActionsSection: View {
                     .buttonStyle(UberButtonStyle(.smallLight))
                     .hoverLift()
             }
+            Text(vm.localCacheSummary)
+                .font(UberFont.text(12))
+                .foregroundStyle(EduFlowPalette.inkMuted(scheme))
             Button(vm.isLoggingOut ? NSLocalizedString("Signing out …", value: "Signing out …", comment: "Einstellungen: Abmelden läuft") : NSLocalizedString("Sign out", value: "Sign out", comment: "Einstellungen: Abmelden")) {
                 Task {
                     await vm.logout()
@@ -41,5 +45,6 @@ struct ActionsSection: View {
             .disabled(vm.isLoggingOut)
             .foregroundStyle(EduFlowPalette.red)
         }
+        .onAppear { vm.refreshLocalCacheInfo() }
     }
 }
