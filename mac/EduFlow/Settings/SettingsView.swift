@@ -6,6 +6,7 @@ import SwiftUI
 public struct SettingsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var vm: SettingsViewModel
+    private let store: TokenStore
     private let onSessionExpired: () -> Void
     private let onDevices: () -> Void
     private let onLogout: () -> Void
@@ -17,6 +18,7 @@ public struct SettingsView: View {
         onLogout: @escaping () -> Void
     ) {
         _vm = State(initialValue: SettingsViewModel(store: store))
+        self.store = store
         self.onSessionExpired = onSessionExpired
         self.onDevices = onDevices
         self.onLogout = onLogout
@@ -39,6 +41,7 @@ public struct SettingsView: View {
                     HomeworkSection(vm: vm)
                     OverviewSection(vm: vm)
                     AppearanceSection()
+                    NotificationsSection(store: store)
                     ServerSection(vm: vm)
                     DeveloperSection(vm: vm, onLogout: onLogout)
                     if let error = vm.error {

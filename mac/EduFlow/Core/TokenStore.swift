@@ -24,7 +24,16 @@ public final class TokenStore: @unchecked Sendable {
     private static let defaultsUsername = "de.eduflow.username"
     private static let defaultsExpires = "de.eduflow.expires"
     private static let defaultsDemoMode = "de.eduflow.demoMode"
+    // Local notification preferences (issue #10), each defaulting to on.
+    // Deliberately distinct from the baseline keys in
+    // `NotificationBaselineStore` (`de.eduflow.notifications.messages`
+    // etc.), which remember seen item IDs rather than toggles.
+    private static let defaultsNotificationMessages = "de.eduflow.notifications.prefs.messages"
+    private static let defaultsNotificationHomework = "de.eduflow.notifications.prefs.homework"
+    private static let defaultsNotificationGrades = "de.eduflow.notifications.prefs.grades"
     private static let tokenFileName = "session.token"
+
+    @ObservationIgnored private let defaults: UserDefaults
 
     public private(set) var token: String = ""
     public private(set) var baseURLString: String = TokenStore.defaultBaseURL
@@ -33,23 +42,68 @@ public final class TokenStore: @unchecked Sendable {
     public private(set) var expires: String = ""
     public private(set) var isDemo = false
 
+    /// Notification toggles (issue #10), stored locally in UserDefaults
+    /// under `de.eduflow.notifications.prefs.*`; every category defaults
+    /// to enabled, matching `NotificationCategories.all`.
+    public private(set) var notificationMessagesEnabled = true
+    public private(set) var notificationHomeworkEnabled = true
+    public private(set) var notificationGradesEnabled = true
+
     public var isLoggedIn: Bool { !token.isEmpty }
 
-    public init() {
+    /// Categories the notification engine may report, from the toggles.
+    public var notificationCategories: NotificationCategories {
+        var categories: NotificationCategories = []
+        if notificationMessagesEnabled { categories.insert(.messages) }
+        if notificationHomeworkEnabled { categories.insert(.homework) }
+        if notificationGradesEnabled { categories.insert(.grades) }
+        return categories
+    }
+
+    /// Whether any notification category is enabled at all.
+    public var notificationsEnabled: Bool { notificationCategories != .none }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let stored = Self.readToken()
         token = stored
-        let defaults = UserDefaults.standard
         let base = defaults.string(forKey: Self.defaultsBaseURL) ?? ""
         baseURLString = base.isEmpty ? Self.defaultBaseURL : base
         subdomain = defaults.string(forKey: Self.defaultsSubdomain) ?? ""
         username = defaults.string(forKey: Self.defaultsUsername) ?? ""
         expires = defaults.string(forKey: Self.defaultsExpires) ?? ""
         isDemo = defaults.bool(forKey: Self.defaultsDemoMode)
+        notificationMessagesEnabled = Self.storedNotificationToggle(
+            defaults, key: Self.defaultsNotificationMessages)
+        notificationHomeworkEnabled = Self.storedNotificationToggle(
+            defaults, key: Self.defaultsNotificationHomework)
+        notificationGradesEnabled = Self.storedNotificationToggle(
+            defaults, key: Self.defaultsNotificationGrades)
         if token.isEmpty {
             subdomain = ""
             username = ""
             expires = ""
         }
+    }
+
+    private static func storedNotificationToggle(_ defaults: UserDefaults, key: String) -> Bool {
+        // Absent key means "never touched" -> default on.
+        defaults.object(forKey: key) as? Bool ?? true
+    }
+
+    public func setNotificationMessagesEnabled(_ enabled: Bool) {
+        notificationMessagesEnabled = enabled
+        defaults.set(enabled, forKey: Self.defaultsNotificationMessages)
+    }
+
+    public func setNotificationHomeworkEnabled(_ enabled: Bool) {
+        notificationHomeworkEnabled = enabled
+        defaults.set(enabled, forKey: Self.defaultsNotificationHomework)
+    }
+
+    public func setNotificationGradesEnabled(_ enabled: Bool) {
+        notificationGradesEnabled = enabled
+        defaults.set(enabled, forKey: Self.defaultsNotificationGrades)
     }
 
     public func save(token: String, expires: String, subdomain: String, username: String) {
@@ -58,7 +112,6 @@ public final class TokenStore: @unchecked Sendable {
         self.expires = expires
         self.subdomain = subdomain
         self.username = username
-        let defaults = UserDefaults.standard
         defaults.set(expires, forKey: Self.defaultsExpires)
         defaults.set(subdomain, forKey: Self.defaultsSubdomain)
         defaults.set(username, forKey: Self.defaultsUsername)
@@ -73,7 +126,6 @@ public final class TokenStore: @unchecked Sendable {
         username = ""
         expires = ""
         isDemo = false
-        let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.defaultsSubdomain)
         defaults.removeObject(forKey: Self.defaultsUsername)
         defaults.removeObject(forKey: Self.defaultsExpires)
@@ -88,7 +140,6 @@ public final class TokenStore: @unchecked Sendable {
     public func startDemo() {
         isDemo = true
         baseURLString = Self.demoBaseURL
-        let defaults = UserDefaults.standard
         defaults.set(true, forKey: Self.defaultsDemoMode)
         defaults.set(Self.demoBaseURL, forKey: Self.defaultsBaseURL)
     }
@@ -96,7 +147,6 @@ public final class TokenStore: @unchecked Sendable {
     public func stopDemo() {
         isDemo = false
         baseURLString = Self.defaultBaseURL
-        let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.defaultsDemoMode)
         defaults.removeObject(forKey: Self.defaultsBaseURL)
     }
@@ -104,13 +154,13 @@ public final class TokenStore: @unchecked Sendable {
     public func setBaseURL(_ url: String) {
         if isDemo {
             baseURLString = Self.demoBaseURL
-            UserDefaults.standard.set(Self.demoBaseURL, forKey: Self.defaultsBaseURL)
+            defaults.set(Self.demoBaseURL, forKey: Self.defaultsBaseURL)
             return
         }
         let normalized = url.trimmingCharacters(in: .whitespacesAndNewlines)
         let value = normalized.isEmpty ? Self.defaultBaseURL : normalized
         baseURLString = value
-        UserDefaults.standard.set(value, forKey: Self.defaultsBaseURL)
+        defaults.set(value, forKey: Self.defaultsBaseURL)
     }
 
     /// API-Client mit lebendigen Werten (Token und URL werden pro
