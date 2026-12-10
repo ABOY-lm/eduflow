@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// Einziger Einstieg (Paket 0).
 ///
@@ -7,6 +8,16 @@ import SwiftUI
 /// an der Fenster-/App-Ebene via `preferredColorScheme` angewendet.
 @main
 struct EduFlowApp: App {
+    init() {
+        // Notification taps (issue #21): register at the earliest
+        // opportunity so a tap that cold-launches the app is received
+        // and queued (`NotificationTapCoordinator.shared`) until
+        // `ContentView` can apply it. The center holds its delegate
+        // weakly; `shared` keeps it alive for the process lifetime.
+        // Setting the delegate never prompts for permission.
+        UNUserNotificationCenter.current().delegate = NotificationTapDelegate.shared
+    }
+
     @State private var store = TokenStore()
     @State private var accent = Accent.stored
     @State private var themeMode = ThemeMode.stored

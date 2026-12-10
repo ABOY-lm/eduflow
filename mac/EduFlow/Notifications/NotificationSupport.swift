@@ -20,15 +20,44 @@ public enum NotificationAuthorization: String, Sendable, CaseIterable {
 ///
 /// `id` ist zugleich die Kennung der Anfrage: gleiche Kennung ersetzt
 /// einen noch sichtbaren Hinweis, statt ihn zu verdoppeln.
+///
+/// `category`/`itemID` describe the item the notification is about
+/// (issue #21, notification taps). They travel in the system
+/// notification's `userInfo` (see `userInfo`) so the tap handler can
+/// route to the matching screen; both are optional so payloads built
+/// without a target item (and older call sites) keep working.
 public struct NotificationPayload: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
     public let body: String
+    public let category: NotificationTapCategory?
+    public let itemID: String?
 
-    public init(id: String, title: String, body: String) {
+    public init(
+        id: String,
+        title: String,
+        body: String,
+        category: NotificationTapCategory? = nil,
+        itemID: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.body = body
+        self.category = category
+        self.itemID = itemID
+    }
+
+    /// `userInfo` for the system notification: namespaced category and
+    /// item id, empty when the payload has no target item.
+    public var userInfo: [String: String] {
+        var info: [String: String] = [:]
+        if let category {
+            info[NotificationTapUserInfoKeys.category] = category.rawValue
+        }
+        if let itemID, !itemID.isEmpty {
+            info[NotificationTapUserInfoKeys.itemID] = itemID
+        }
+        return info
     }
 }
 
@@ -87,6 +116,13 @@ public struct SystemNotificationDeliverer: NotificationDelivering {
         content.title = payload.title
         content.body = payload.body
         content.sound = .default
+        // Tap routing (issue #21): category + item id ride along in
+        // `userInfo`; the delegate reads them back when the user taps.
+        var userInfo: [AnyHashable: Any] = [:]
+        for (key, value) in payload.userInfo {
+            userInfo[key] = value
+        }
+        content.userInfo = userInfo
         let request = UNNotificationRequest(
             identifier: payload.id,
             content: content,
