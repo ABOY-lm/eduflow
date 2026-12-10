@@ -112,6 +112,8 @@ struct AttachmentTests {
 
         #expect((try? Data(contentsOf: target)) == Data("datei-inhalt".utf8))
         #expect(!FileManager.default.fileExists(atPath: temp.path))
+        // No staging file is left behind in the target directory.
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) == ["Packliste.pdf"])
     }
 
     @Test("Saving replaces an existing destination file")
@@ -129,54 +131,76 @@ struct AttachmentTests {
         #expect(!FileManager.default.fileExists(atPath: temp.path))
     }
 
-    @Test("A missing temp file throws and leaves no partial target")
-    func saveFailureLeavesNoPartialTarget() throws {
+    @Test("A failed save preserves the existing destination and leaves no staging file")
+    func saveFailurePreservesDestination() throws {
         let dir = try makeScratchDir()
         defer { try? FileManager.default.removeItem(at: dir) }
+        // Source is missing, so staging the copy must fail.
         let temp = dir.appendingPathComponent("does-not-exist", isDirectory: false)
         let target = dir.appendingPathComponent("report.pdf", isDirectory: false)
+        try Data("alt".utf8).write(to: target)
 
         #expect(throws: (any Error).self) {
             try AttachmentFile.saveDownloadedFile(at: temp, to: target)
         }
-        #expect(!FileManager.default.fileExists(atPath: target.path))
+        // Pre-existing destination is untouched; only the staging file is gone.
+        #expect((try? Data(contentsOf: target)) == Data("alt".utf8))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) == ["report.pdf"])
     }
 
-    // MARK: - Temp cleanup after opening
-
-    @Test("Unchanged temp file is removed, replaced one is kept")
-    func removeIfUnchanged() throws {
+    @Test("Saving onto the source itself is a no-op success that keeps the file")
+    func saveOntoSourceIsNoOp() throws {
         let dir = try makeScratchDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let file = dir.appendingPathComponent("opened.pdf", isDirectory: false)
-        try Data("x".utf8).write(to: file)
-        let captured = try #require(AttachmentFile.modificationDate(of: file))
+        let file = dir.appendingPathComponent("report.pdf", isDirectory: false)
+        try Data("inhalt".utf8).write(to: file)
 
-        // Touched after capture: must survive.
-        try FileManager.default.setAttributes(
-            [.modificationDate: captured.addingTimeInterval(60)], ofItemAtPath: file.path)
-        #expect(AttachmentFile.removeIfUnchanged(file, modifiedAt: captured) == false)
+        // Identical URL, and a differently-spelled URL standardizing to it.
+        try AttachmentFile.saveDownloadedFile(at: file, to: file)
+        let viaDotDot = dir.appendingPathComponent("nested/../report.pdf", isDirectory: false)
+        try AttachmentFile.saveDownloadedFile(at: file, to: viaDotDot)
+
         #expect(FileManager.default.fileExists(atPath: file.path))
-
-        // Unchanged since capture: removed.
-        let recaptured = try #require(AttachmentFile.modificationDate(of: file))
-        #expect(AttachmentFile.removeIfUnchanged(file, modifiedAt: recaptured) == true)
-        #expect(!FileManager.default.fileExists(atPath: file.path))
-
-        // Already gone: nothing removed, no crash.
-        #expect(AttachmentFile.removeIfUnchanged(file, modifiedAt: recaptured) == false)
+        #expect((try? Data(contentsOf: file)) == Data("inhalt".utf8))
     }
 
-    @Test("Scheduled cleanup removes the temp file after the delay")
-    func scheduledCleanup() async throws {
+    @Test("A directory as target fails without touching it or the temp source")
+    func saveToDirectoryTargetFailsUntouched() throws {
+        let dir = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let temp = dir.appendingPathComponent("UUID-temp", isDirectory: false)
+        let targetDir = dir.appendingPathComponent("report.pdf", isDirectory: true)
+        try Data("temp-inhalt".utf8).write(to: temp)
+        try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+
+        #expect(throws: AttachmentFile.SaveError.destinationNotRegularFile) {
+            try AttachmentFile.saveDownloadedFile(at: temp, to: targetDir)
+        }
+        // Temp source preserved for a retry; directory untouched and empty.
+        #expect((try? Data(contentsOf: temp)) == Data("temp-inhalt".utf8))
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: targetDir.path)) == [])
+    }
+
+    // MARK: - Temp cleanup (supersede / disappear; never timed after Open)
+
+    @Test("removeFileIfPresent removes an existing temp file")
+    func removeFileIfPresentRemoves() throws {
         let dir = try makeScratchDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("opened.pdf", isDirectory: false)
         try Data("x".utf8).write(to: file)
 
-        AttachmentFile.scheduleTemporaryCleanup(of: file, delay: .milliseconds(100))
-        try? await Task.sleep(for: .milliseconds(700))
+        #expect(AttachmentFile.removeFileIfPresent(file) == true)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
 
+    @Test("removeFileIfPresent tolerates an already-gone file")
+    func removeFileIfPresentMissing() throws {
+        let dir = try makeScratchDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("gone.pdf", isDirectory: false)
+
+        #expect(AttachmentFile.removeFileIfPresent(file) == true)
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 
 /// Pure attachment file handling (headless-testable): filename sanitization,
@@ -70,9 +71,16 @@ public enum AttachmentFile {
             sanitizedFilename(suggestedName, index: index), isDirectory: false)
     }
 
-    /// Re-derives a safe save URL from a panel-returned URL: the directory is
-    /// standardized and the final component is sanitized again, so a name
-    /// edited in the panel can never escape the chosen folder or traverse.
+    /// Re-derives the save URL from a panel-returned URL: the directory is
+    /// standardized and the final component is sanitized again. Consent
+    /// model, honestly: the panel is the consent point — the user chose this
+    /// directory there and was shown the sanitized suggested name. If the
+    /// user edits the name into something sanitization changes, the derived
+    /// target still stays inside the panel's chosen directory under the
+    /// sanitized final component (it can never escape it), and the displayed
+    /// (sanitized) name before saving is the name actually written. When the
+    /// sanitized name equals the panel name, the target is the panel URL
+    /// itself and the panel's overwrite prompt covers it directly.
     public static func saveTarget(fromPanelURL panelURL: URL, index: Int) -> URL {
         let directory = panelURL.deletingLastPathComponent().standardizedFileURL
         return saveTarget(in: directory, suggestedName: panelURL.lastPathComponent, index: index)
@@ -85,60 +93,77 @@ public enum AttachmentFile {
 
     // MARK: - Moving the downloaded temp file
 
-    /// Moves a downloaded temp file to its chosen destination, replacing an
-    /// existing file there (the save panel already asked about overwriting).
-    /// The temp file is always removed afterwards — on success by the move,
-    /// on failure by the `defer` — so no temp file is left behind. A partial
-    /// destination from a failed move is removed before rethrowing.
+    /// Failures of `saveDownloadedFile` that callers may want to tell apart.
+    public enum SaveError: Error, Equatable, Sendable {
+        /// Destination exists but is not a regular file (e.g. a directory).
+        case destinationNotRegularFile
+        /// The atomic rename of the staging file into place failed (POSIX errno).
+        case renameFailed(Int32)
+    }
+
+    /// Saves a downloaded temp file to its chosen destination WITHOUT ever
+    /// destroying data on failure:
+    ///
+    /// - If source and destination are the same file (`standardizedFileURL`
+    ///   comparison, checked before anything else), this is a successful
+    ///   no-op and nothing is touched.
+    /// - The temp source is first copied to a uniquely named staging file in
+    ///   the TARGET directory, then `rename(2)` atomically moves the staging
+    ///   file over the target (same directory, so same volume; `rename`
+    ///   atomically replaces an existing regular file). The destination is
+    ///   never deleted before its replacement is complete.
+    /// - If the target exists and is not a regular file (directory, device,
+    ///   …), the save fails before touching anything.
+    /// - On ANY failure only the staging file is removed: a pre-existing
+    ///   destination keeps its contents and the temp source is preserved, so
+    ///   the caller can retry. On success the temp source is removed (no
+    ///   temp file is left behind after saving).
+    ///
+    /// The save panel is the consent point for overwriting (see
+    /// `saveTarget(fromPanelURL:index:)`); this function only guarantees the
+    /// write itself is non-destructive until the rename commits.
     public static func saveDownloadedFile(at tempURL: URL, to targetURL: URL) throws {
-        defer { try? FileManager.default.removeItem(at: tempURL) }
-        guard tempURL != targetURL else { return }
-        if FileManager.default.fileExists(atPath: targetURL.path) {
-            try FileManager.default.removeItem(at: targetURL)
+        let source = tempURL.standardizedFileURL
+        let target = targetURL.standardizedFileURL
+        guard source != target else { return }
+
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: target.path) {
+            let type = try? fileManager.attributesOfItem(atPath: target.path)[.type] as? FileAttributeType
+            guard type == .typeRegular else {
+                throw SaveError.destinationNotRegularFile
+            }
         }
+
+        let directory = target.deletingLastPathComponent()
+        let staging = directory.appendingPathComponent(
+            ".eduflow-staging-\(UUID().uuidString)", isDirectory: false)
         do {
-            try FileManager.default.moveItem(at: tempURL, to: targetURL)
+            try fileManager.copyItem(at: source, to: staging)
         } catch {
-            try? FileManager.default.removeItem(at: targetURL)
+            try? fileManager.removeItem(at: staging)
             throw error
         }
-    }
-
-    // MARK: - Temp cleanup after opening
-
-    /// Content modification date of a file, if readable. Deliberately stats
-    /// the file fresh: `URL.resourceValues` caches per URL instance and would
-    /// hide a replacement of the file behind the same URL.
-    public static func modificationDate(of url: URL) -> Date? {
-        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
-    }
-
-    /// Removes `url` only if it still carries the captured modification date
-    /// (i.e. it was not replaced by a newer download of the same name in the
-    /// meantime). Returns whether the file is gone afterwards.
-    @discardableResult
-    public static func removeIfUnchanged(_ url: URL, modifiedAt: Date) -> Bool {
-        guard let current = modificationDate(of: url), current == modifiedAt else {
-            return false
+        guard Darwin.rename(staging.path, target.path) == 0 else {
+            let code = errno
+            try? fileManager.removeItem(at: staging)
+            throw SaveError.renameFailed(code)
         }
+        try? fileManager.removeItem(at: source)
+    }
+
+    // MARK: - Temp cleanup
+
+    /// Best-effort removal of a downloaded temp file; returns whether the
+    /// file is gone afterwards (already-gone counts as removed). Used when a
+    /// download is superseded by a newer one or the view disappears. Files
+    /// handed to another app via Open are NOT removed on a timer — a slow or
+    /// lazy reader may not have read them yet; they stay for the rest of the
+    /// session and the system temp cleanup is the backstop.
+    @discardableResult
+    public static func removeFileIfPresent(_ url: URL) -> Bool {
         try? FileManager.default.removeItem(at: url)
         return !FileManager.default.fileExists(atPath: url.path)
-    }
-
-    /// Schedules removal of a handed-off temp file after a grace delay, so
-    /// the receiving app has time to read it. Files replaced by a newer
-    /// download in the meantime are left alone (see `removeIfUnchanged`).
-    public static func scheduleTemporaryCleanup(
-        of url: URL, delay: Duration = .seconds(30)
-    ) {
-        guard let modifiedAt = modificationDate(of: url) else {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        Task {
-            try? await Task.sleep(for: delay)
-            _ = removeIfUnchanged(url, modifiedAt: modifiedAt)
-        }
     }
 
     // MARK: - AppKit hand-off

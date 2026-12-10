@@ -47,8 +47,10 @@ public struct ThreadDetail: View {
 
         var message: String {
             switch self {
-            case .saved(let name): return "Saved \(name)"
-            case .opened(let name): return "Opened \(name)"
+            case .saved(let name):
+                return String(format: NSLocalizedString("messages_attachment_saved", value: "Saved %1$@", comment: "Nachrichten: Anhang gespeichert"), name)
+            case .opened(let name):
+                return String(format: NSLocalizedString("messages_attachment_opened", value: "Opened %1$@", comment: "Nachrichten: Anhang geöffnet"), name)
             case .failed(let text): return text
             }
         }
@@ -123,17 +125,17 @@ public struct ThreadDetail: View {
                                 if vm.downloadingIndex == index {
                                     ProgressView()
                                         .controlSize(.small)
-                                    Text("Downloading …")
+                                    Text(NSLocalizedString("messages_attachment_downloading", value: "Downloading …", comment: "Nachrichten: Anhang lädt"))
                                         .font(UberFont.text(12))
                                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                                 } else if !isDownloaded {
-                                    Button("Load") {
+                                    Button(NSLocalizedString("Load", value: "Load", comment: "UI-Literal")) {
                                         loadAttachment(index: index, displayName: displayName)
                                     }
                                     .buttonStyle(UberButtonStyle(.smallLight))
                                     .hoverLift()
                                     .disabled(isAttachmentBusy)
-                                    .accessibilityLabel(Text("Load attachment \(displayName)"))
+                                    .accessibilityLabel(Text(NSLocalizedString("messages_attachment_load", value: "Load attachment", comment: "Nachrichten: Anhang laden") + ": " + displayName))
                                 }
                             }
                             if isDownloaded, let file = vm.downloadedFile {
@@ -141,24 +143,24 @@ public struct ThreadDetail: View {
                                     if busyIndex == index {
                                         ProgressView()
                                             .controlSize(.small)
-                                        Text("Saving …")
+                                        Text(NSLocalizedString("messages_attachment_saving", value: "Saving …", comment: "Nachrichten: Anhang wird gespeichert"))
                                             .font(UberFont.text(12))
                                             .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                                     } else {
-                                        Button("Open") {
+                                        Button(NSLocalizedString("messages_attachment_open_action", value: "Open", comment: "Nachrichten: Anhang öffnen")) {
                                             openLoadedAttachment(index: index, displayName: displayName)
                                         }
                                         .buttonStyle(UberButtonStyle(.smallLight))
                                         .hoverLift()
                                         .disabled(isAttachmentBusy)
-                                        .accessibilityLabel(Text("Open attachment \(displayName)"))
-                                        Button("Save…") {
+                                        .accessibilityLabel(Text(NSLocalizedString("messages_attachment_open", value: "Open attachment", comment: "Nachrichten: Anhang öffnen") + ": " + displayName))
+                                        Button(NSLocalizedString("messages_attachment_save_action", value: "Save…", comment: "Nachrichten: Anhang speichern")) {
                                             saveLoadedAttachment(index: index, displayName: displayName)
                                         }
                                         .buttonStyle(UberButtonStyle(.smallLight))
                                         .hoverLift()
                                         .disabled(isAttachmentBusy)
-                                        .accessibilityLabel(Text("Save attachment \(displayName)"))
+                                        .accessibilityLabel(Text(NSLocalizedString("messages_attachment_save", value: "Save attachment", comment: "Nachrichten: Anhang speichern") + ": " + displayName))
                                         ShareLink(NSLocalizedString("Share downloaded file", value: "Share downloaded file", comment: "UI-Literal"), item: file)
                                             .font(UberFont.text(12, weight: .semibold))
                                             .disabled(isAttachmentBusy)
@@ -227,7 +229,7 @@ public struct ThreadDetail: View {
             PillButton(vm.isReplying ? "Sending …" : "Replies") {
                 Task { await vm.sendReply(id: message.id, onSessionExpired: onSessionExpired) }
             }
-            .disabled(vm.isReplying || vm.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(vm.isReplying || isAttachmentBusy || vm.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if let error = vm.error {
                 Text(error.message)
                     .font(UberFont.text(14))
@@ -243,6 +245,19 @@ public struct ThreadDetail: View {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(EduFlowPalette.border(scheme), lineWidth: 1)
         }
+        .onDisappear { discardTrackedDownload() }
+    }
+
+    /// Best-effort removal of the currently tracked downloaded temp file
+    /// (view leaving, e.g. navigating back). Files handed to another app via
+    /// Open stay alive for the rest of the session — a slow reader may still
+    /// need them; the system temp cleanup is the backstop.
+    private func discardTrackedDownload() {
+        if let file = vm.downloadedFile {
+            AttachmentFile.removeFileIfPresent(file)
+        }
+        vm.downloadedFile = nil
+        downloadedIndex = nil
     }
 
     /// Downloads the attachment to a temp file via the view model (which uses
@@ -252,6 +267,11 @@ public struct ThreadDetail: View {
     private func loadAttachment(index: Int, displayName: String) {
         guard !isAttachmentBusy else { return }
         statuses[index] = nil
+        // Starting a new download supersedes the previously tracked temp file.
+        if let previous = vm.downloadedFile {
+            AttachmentFile.removeFileIfPresent(previous)
+            vm.downloadedFile = nil
+        }
         downloadedIndex = nil
         Task {
             await vm.download(
@@ -263,52 +283,78 @@ public struct ThreadDetail: View {
             if vm.downloadedFile != nil, vm.error == nil {
                 downloadedIndex = index
             } else if let error = vm.error {
-                statuses[index] = .failed("Couldn't download \(displayName): \(error.message)")
+                statuses[index] = .failed(String(
+                    format: NSLocalizedString("messages_attachment_download_failed", value: "Couldn't download %1$@: %2$@", comment: "Nachrichten: Anhang fehlgeschlagen"),
+                    displayName, error.message))
                 vm.error = nil
             }
             // Neither file nor error: the session expired and login takes over.
         }
     }
 
-    /// Hands the downloaded temp file to its default app, then schedules its
-    /// removal once the receiving app had a chance to read it.
+    /// Hands the downloaded temp file to its default app. The file and the
+    /// downloaded state are kept either way: after a successful hand-off a
+    /// slow/lazy reader may still be about to read it (no timed deletion —
+    /// cleanup happens when the download is superseded, on disappear, or
+    /// later via Save…), and after a failure the user can still Save… or
+    /// Share the same download.
     private func openLoadedAttachment(index: Int, displayName: String) {
         guard downloadedIndex == index, let file = vm.downloadedFile else { return }
         statuses[index] = nil
         if AttachmentFile.openWithDefaultApp(file) {
             statuses[index] = .opened(file.lastPathComponent)
-            AttachmentFile.scheduleTemporaryCleanup(of: file)
         } else {
-            statuses[index] = .failed("Couldn't open \(displayName).")
-            try? FileManager.default.removeItem(at: file)
+            statuses[index] = .failed(String(
+                format: NSLocalizedString("messages_attachment_open_failed", value: "Couldn't open %1$@.", comment: "Nachrichten: Anhang öffnen fehlgeschlagen"),
+                displayName))
         }
-        vm.downloadedFile = nil
-        downloadedIndex = nil
     }
 
     /// Lets the user pick the destination with `NSSavePanel` (defaulting to
-    /// Downloads and the sanitized attachment name), then moves the temp
-    /// file there — the move also removes the temp file. Cancelling the
-    /// panel keeps the downloaded file and its actions available.
+    /// Downloads and the sanitized attachment name), then saves the temp
+    /// file there; on success the save removes the temp source. Cancelling
+    /// the panel — or a failed save, which preserves both the temp source
+    /// and any pre-existing destination — keeps the downloaded file (and its
+    /// actions) available for a retry.
+    ///
+    /// Sandbox: the panel URL is security-scoped. Access is claimed on the
+    /// panel URL, on its target directory (covering the derived target inside
+    /// it), and on the derived target itself where applicable (it IS the
+    /// panel URL when the sanitized name is unchanged), held across the
+    /// detached move and released afterwards. Claims are best-effort booleans;
+    /// `stopAccessingSecurityScopedResource` is only called for claims that
+    /// were granted. The move itself (`AttachmentFile.saveDownloadedFile`)
+    /// stays pure/headless — claiming lives here in the view layer.
     private func saveLoadedAttachment(index: Int, displayName: String) {
         guard downloadedIndex == index, let temp = vm.downloadedFile, !isAttachmentBusy else { return }
         let suggested = AttachmentFile.sanitizedFilename(displayName, index: index)
         guard let panelURL = presentSavePanel(suggestedName: suggested) else { return }
         let target = AttachmentFile.saveTarget(fromPanelURL: panelURL, index: index)
+        let targetDirectory = panelURL.deletingLastPathComponent()
+        let panelAccess = panelURL.startAccessingSecurityScopedResource()
+        let directoryAccess = targetDirectory.startAccessingSecurityScopedResource()
+        let targetAccess = target.startAccessingSecurityScopedResource()
         statuses[index] = nil
         busyIndex = index
         Task {
+            defer {
+                if targetAccess { target.stopAccessingSecurityScopedResource() }
+                if directoryAccess { targetDirectory.stopAccessingSecurityScopedResource() }
+                if panelAccess { panelURL.stopAccessingSecurityScopedResource() }
+            }
             let result = await Task.detached(priority: .userInitiated) {
                 try AttachmentFile.saveDownloadedFile(at: temp, to: target)
             }.result
             switch result {
             case .success:
                 statuses[index] = .saved(target.lastPathComponent)
+                vm.downloadedFile = nil
+                downloadedIndex = nil
             case .failure:
-                statuses[index] = .failed("Couldn't save \(target.lastPathComponent).")
+                statuses[index] = .failed(String(
+                    format: NSLocalizedString("messages_attachment_save_failed", value: "Couldn't save %1$@.", comment: "Nachrichten: Anhang speichern fehlgeschlagen"),
+                    target.lastPathComponent))
             }
-            vm.downloadedFile = nil
-            downloadedIndex = nil
             busyIndex = nil
         }
     }
@@ -316,8 +362,8 @@ public struct ThreadDetail: View {
     /// Save panel defaulting to Downloads with the sanitized attachment name.
     private func presentSavePanel(suggestedName: String) -> URL? {
         let panel = NSSavePanel()
-        panel.title = "Save Attachment"
-        panel.prompt = "Save"
+        panel.title = NSLocalizedString("messages_attachment_save_title", value: "Save Attachment", comment: "Nachrichten: Anhang speichern (Dialogtitel)")
+        panel.prompt = NSLocalizedString("messages_attachment_save_prompt", value: "Save", comment: "Nachrichten: Anhang speichern (Dialog-Schaltfläche)")
         panel.nameFieldStringValue = suggestedName
         panel.directoryURL = AttachmentFile.downloadsDirectory()
         panel.canCreateDirectories = true
