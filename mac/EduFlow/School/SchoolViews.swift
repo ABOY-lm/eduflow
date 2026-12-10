@@ -451,6 +451,9 @@ struct SchoolView: View {
         .navigationTitle(NSLocalizedString("school_nav", value: "Events & substitutions", comment: "Schule: Titel"))
         .task { await vm.load(onSessionExpired: onSessionExpired) }
         .refreshable { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        .onRefreshCommand {
+            Task { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        }
     }
 
     @ViewBuilder private var agendaContent: some View {
