@@ -249,8 +249,8 @@ public struct OnboardingLanguagePage: View {
                 VStack(spacing: 10) {
                     languageRow(
                         code: nil,
-                        name: "System",
-                        detail: "Follows the system language",
+                        name: NSLocalizedString("System", value: "System", comment: "Onboarding: system language row name"),
+                        detail: NSLocalizedString("Folgt der Systemsprache", value: "Follows the system language", comment: "Onboarding: system language row detail"),
                         percent: nil,
                         selected: selected == nil
                     )
