@@ -67,6 +67,10 @@ struct ContentView: View {
             }
         }
         .background(WindowChrome(isOnboarding: isOnboarding))
+        // ⌘R: meldet der sichtbaren Seite einen Neulade-Wunsch. Das Kommando
+        // hängt bewusst hier und nicht am Menü des Scenes, weil die Seiten
+        // selbst entscheiden, was „neu laden" für sie heißt.
+        .background(RefreshShortcutMonitor(isEnabled: store.isLoggedIn))
         .background(EduFlowPalette.canvas(scheme))
         .onAppear {
             if selection == nil {

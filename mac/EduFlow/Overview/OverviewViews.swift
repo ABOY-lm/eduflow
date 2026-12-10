@@ -13,6 +13,8 @@ public struct OverviewView: View {
     @State private var showWetter = false
     @State private var showLayoutEditor = false
     @State private var layoutDraft = ["messages", "homework", "weather"]
+    /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
+    @State private var refresh = RefreshGate()
     private let onNavigate: (Route) -> Void
     private let onSessionExpired: () -> Void
 
@@ -55,6 +57,7 @@ public struct OverviewView: View {
         ScrollView {
             ScrollOffsetSentinel()
             VStack(alignment: .leading, spacing: 20) {
+                headerRow
                 topRow
                 statsBand
                     .riseIn(delay: 0.12)
@@ -81,7 +84,8 @@ public struct OverviewView: View {
         .navigationTitle(NSLocalizedString("Overview", value: "Overview", comment: "Übersicht: Titel"))
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now = $0 }
         .task { await vm.load(onSessionExpired: onSessionExpired) }
-        .refreshable { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        .refreshable { await refreshNow() }
+        .onRefreshCommand { requestRefresh() }
         .sheet(isPresented: $showWetter) {
             WetterSheet(wetter: vm.wetter)
         }
@@ -91,6 +95,45 @@ public struct OverviewView: View {
                 if saved { showLayoutEditor = false }
                 return saved
             }
+        }
+    }
+
+    // MARK: - Neuladen (Knopf wie bei Nachrichten und Schule, plus ⌘R)
+
+    /// Kopfzeile der Übersicht: rechts der einheitliche Neulade-Knopf. Die
+    /// Seite selbst trägt keinen Titel — der steht im Reiter.
+    private var headerRow: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            refreshButton
+        }
+    }
+
+    /// Derselbe Knopf wie auf Nachrichten und Schule: Symbol, Tooltip und
+    /// Sperre während des Ladens.
+    private var refreshButton: some View {
+        IconButton(
+            icon: "arrow.clockwise",
+            label: NSLocalizedString("common_refresh", value: "Refresh", comment: "Aktion: neu laden"),
+            disabled: refresh.isRunning || vm.isLoading
+        ) {
+            requestRefresh()
+        }
+    }
+
+    /// Knopf, Ziehgeste und ⌘R landen hier.
+    @MainActor
+    private func requestRefresh() {
+        Task { await refreshNow() }
+    }
+
+    /// Genau eine Anfrage gleichzeitig; `refresh: true` bleibt wie bisher
+    /// (Offline-Cache unverändert).
+    @MainActor
+    private func refreshNow() async {
+        guard !vm.isLoading else { return }
+        await refresh.run {
+            await vm.load(refresh: true, onSessionExpired: onSessionExpired)
         }
     }
 

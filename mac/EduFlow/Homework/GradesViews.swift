@@ -5,6 +5,8 @@ import SwiftUI
 public struct GradesView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var vm: GradesViewModel
+    /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
+    @State private var refresh = RefreshGate()
     private let onSessionExpired: () -> Void
 
     public init(store: TokenStore, onSessionExpired: @escaping () -> Void) {
@@ -16,10 +18,14 @@ public struct GradesView: View {
         ScrollView {
             ScrollOffsetSentinel()
             VStack(alignment: .leading, spacing: 14) {
-                PageHead(
-                    "Grades",
-                    stats: summaryStats
-                )
+                HStack(alignment: .top, spacing: 12) {
+                    PageHead(
+                        "Grades",
+                        stats: summaryStats
+                    )
+                    refreshButton
+                        .padding(.top, 8)
+                }
                 toolsBar
                 if let error = vm.error, vm.items.isEmpty {
                     ErrorView(message: error.message) {
@@ -65,7 +71,38 @@ public struct GradesView: View {
         .background(EduFlowPalette.canvas(scheme))
         .navigationTitle(NSLocalizedString("grades_nav", value: "Grades", comment: "Noten: Titel"))
         .task { await vm.load(onSessionExpired: onSessionExpired) }
-        .refreshable { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        .refreshable { await refreshNow() }
+        .onRefreshCommand { requestRefresh() }
+    }
+
+    // MARK: - Neuladen (Knopf wie bei Nachrichten und Schule, plus ⌘R)
+
+    /// Derselbe Knopf wie auf Nachrichten und Schule: Symbol, Tooltip und
+    /// Sperre während des Ladens.
+    private var refreshButton: some View {
+        IconButton(
+            icon: "arrow.clockwise",
+            label: NSLocalizedString("common_refresh", value: "Refresh", comment: "Aktion: neu laden"),
+            disabled: refresh.isRunning || vm.isLoading
+        ) {
+            requestRefresh()
+        }
+    }
+
+    /// Knopf, Ziehgeste und ⌘R landen hier.
+    @MainActor
+    private func requestRefresh() {
+        Task { await refreshNow() }
+    }
+
+    /// Genau eine Anfrage gleichzeitig; `refresh: true` bleibt wie bisher
+    /// (Offline-Cache unverändert).
+    @MainActor
+    private func refreshNow() async {
+        guard !vm.isLoading else { return }
+        await refresh.run {
+            await vm.load(refresh: true, onSessionExpired: onSessionExpired)
+        }
     }
 
     /// Kopf-Statistik: Anzahl, Fächer und Schnitt auf einen Blick.
