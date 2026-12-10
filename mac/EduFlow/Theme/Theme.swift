@@ -215,9 +215,45 @@ public enum ThemeMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Inter-Typografie wie im Web (`--font-ui`; gebündelt in Resources).
+///
+/// Fonts scale with the accessibility (Dynamic Type) text size (#20):
+/// `size` is the exact size at the default `.large` Dynamic Type size, and
+/// SwiftUI scales it proportionally to the `relativeTo` text style at other
+/// sizes — the macOS counterpart of Android's scalable `sp`. Because scaling
+/// happens inside `Font.custom(_:size:relativeTo:)`, every existing
+/// `UberFont.text(...)` call site picks it up without changes; a `Font`
+/// cannot read `@Environment(\.dynamicTypeSize)` itself. (Plain
+/// `custom(_:size:)` already scales relative to `.body`; the bands below
+/// only refine which style a given size scales with.)
+/// If Inter cannot be loaded, SwiftUI substitutes the system font as
+/// before; the `relativeTo` scaling belongs to the font's size trait, not
+/// to the resolved face. Note macOS currently resolves every Dynamic Type
+/// size to the same text-style size, so scaling takes effect where the
+/// platform actually varies them.
+///
+/// Size → `relativeTo` bands (nearest text style by nominal size):
+/// `<12` `.caption2`, `12 ≤ size < 13` `.caption`, `13 ≤ size < 15`
+/// `.footnote`, `15 ≤ size < 16` `.subheadline`, `16 ≤ size < 17`
+/// `.callout`, `17 ≤ size < 19` `.body`, `19 ≤ size < 21` `.title3`,
+/// `21 ≤ size < 26` `.title2`, `26 ≤ size < 32` `.title`,
+/// `size ≥ 32` `.largeTitle`.
 public enum UberFont {
+    /// Pure size → text-style mapping (testable without rendering).
+    public static func relativeTextStyle(forSize size: CGFloat) -> Font.TextStyle {
+        if size < 12 { return .caption2 }
+        if size < 13 { return .caption }
+        if size < 15 { return .footnote }
+        if size < 16 { return .subheadline }
+        if size < 17 { return .callout }
+        if size < 19 { return .body }
+        if size < 21 { return .title3 }
+        if size < 26 { return .title2 }
+        if size < 32 { return .title }
+        return .largeTitle
+    }
+
     public static func text(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        Font.custom("Inter", size: size).weight(weight)
+        Font.custom("Inter", size: size, relativeTo: relativeTextStyle(forSize: size)).weight(weight)
     }
 }
 
