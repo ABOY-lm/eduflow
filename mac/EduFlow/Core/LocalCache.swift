@@ -121,32 +121,114 @@ public final class LocalCache: @unchecked Sendable {
         return CachedPayload(data: payload, savedAt: Date(timeIntervalSince1970: envelope.savedAt))
     }
 
+    /// Momentaufnahme des lokalen Caches: Anzahl der Einträge und ihre
+    /// Gesamtgröße in Bytes (Größe der Eintrags-Dateien auf der Platte).
+    public struct Statistics: Sendable, Equatable {
+        public let count: Int
+        public let sizeInBytes: Int
+
+        public init(count: Int, sizeInBytes: Int) {
+            self.count = count
+            self.sizeInBytes = sizeInBytes
+        }
+    }
+
+    /// Ergebnis eines vollständigen Leerens: wie viele Einträge (und
+    /// Bytes) entfernt wurden und was danach noch übrig ist.
+    public struct ClearResult: Sendable, Equatable {
+        public let removedCount: Int
+        public let removedBytes: Int
+        public let remaining: Statistics
+
+        public init(removedCount: Int, removedBytes: Int, remaining: Statistics) {
+            self.removedCount = removedCount
+            self.removedBytes = removedBytes
+            self.remaining = remaining
+        }
+    }
+
+    /// Aktuelle Größe und Anzahl — unter derselben Sperre wie Lesen,
+    /// Schreiben und Leeren, damit die Anzeige nie einen halben Stand
+    /// (Anzahl von vorhin, Größe von jetzt) zeigt.
+    public var statistics: Statistics {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let directory = directoryURL() else {
+            return Statistics(count: 0, sizeInBytes: 0)
+        }
+        return statisticsLocked(in: directory)
+    }
+
+    /// Gesamtgröße der Einträge in Bytes (für die Anzeige).
+    public var sizeInBytes: Int { statistics.sizeInBytes }
+
+    /// Anzahl der gespeicherten Antworten (für die Anzeige in den
+    /// Einstellungen).
+    public var count: Int { statistics.count }
+
+    /// Alle Einträge entfernen und melden, wie viele (und wie viele
+    /// Bytes) weg sind. Läuft unter derselben Sperre wie `store`/`load`:
+    /// Ein gerade laufender Schreibvorgang kann erst danach wieder
+    /// einen Eintrag anlegen (der Cache füllt sich dann normal neu),
+    /// bereits entfernte Einträge kommen aber nicht zurück.
+    @discardableResult
+    public func clearAll() -> ClearResult {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let directory = directoryURL() else {
+            return ClearResult(
+                removedCount: 0, removedBytes: 0,
+                remaining: Statistics(count: 0, sizeInBytes: 0)
+            )
+        }
+        var removedCount = 0
+        var removedBytes = 0
+        for url in entryURLs(in: directory) {
+            let size = fileSize(at: url)
+            if (try? FileManager.default.removeItem(at: url)) != nil {
+                removedCount += 1
+                removedBytes += size
+            }
+        }
+        return ClearResult(
+            removedCount: removedCount,
+            removedBytes: removedBytes,
+            remaining: statisticsLocked(in: directory)
+        )
+    }
+
     /// Cache leeren (Einstellungen → „Cache leeren"). Meldet die Anzahl
     /// der entfernten Einträge; ein Fehler zählt als 0.
     @discardableResult
     public func clear() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let directory = directoryURL(),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
-        else { return 0 }
-        var removed = 0
-        for name in names where name.hasSuffix("." + fileExtension) {
-            let url = directory.appendingPathComponent(name)
-            if (try? FileManager.default.removeItem(at: url)) != nil { removed += 1 }
-        }
-        return removed
+        clearAll().removedCount
     }
 
-    /// Anzahl der gespeicherten Antworten (für die Anzeige in den
-    /// Einstellungen).
-    public var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let directory = directoryURL(),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+    /// Alle Eintrags-Dateien im Verzeichnis (nur unsere Endung).
+    /// Aufrufer hält die Sperre.
+    private func entryURLs(in directory: URL) -> [URL] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+        else { return [] }
+        return names
+            .filter { $0.hasSuffix("." + fileExtension) }
+            .map { directory.appendingPathComponent($0) }
+    }
+
+    /// Anzahl und Größe aus dem Verzeichnis. Aufrufer hält die Sperre.
+    private func statisticsLocked(in directory: URL) -> Statistics {
+        let urls = entryURLs(in: directory)
+        return Statistics(
+            count: urls.count,
+            sizeInBytes: urls.reduce(0) { $0 + fileSize(at: $1) }
+        )
+    }
+
+    /// Dateigröße in Bytes; unbekannte Größe zählt als 0.
+    private func fileSize(at url: URL) -> Int {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            let size = attributes[.size] as? NSNumber
         else { return 0 }
-        return names.filter { $0.hasSuffix("." + fileExtension) }.count
+        return size.intValue
     }
 
     /// Hülle: Zeitstempel plus Base64, damit binäre Antworten (Dateien)

@@ -14,12 +14,41 @@ public final class SettingsViewModel {
     public var isLoggingOut = false
     public var error: APIError?
     public var clearMessage: String?
+    /// Aktueller Stand des lokalen Offline-Caches (Anzeige bei
+    /// „Cache leeren"); wird beim Öffnen und nach dem Leeren aktualisiert.
+    public var localCacheCount = 0
+    public var localCacheSizeInBytes = 0
 
     private let store: TokenStore
+    private let localCache: LocalCache
 
-    public init(store: TokenStore) {
+    public init(store: TokenStore, localCache: LocalCache = .shared) {
         self.store = store
+        self.localCache = localCache
         baseURL = store.baseURLString
+        refreshLocalCacheInfo()
+    }
+
+    /// Stand des lokalen Caches neu einlesen (Anzeige aktualisieren).
+    public func refreshLocalCacheInfo() {
+        let stats = localCache.statistics
+        localCacheCount = stats.count
+        localCacheSizeInBytes = stats.sizeInBytes
+    }
+
+    /// Anzeigezeile zum lokalen Cache, etwa „Local cache: 3 entries, 12 KB".
+    public var localCacheSummary: String {
+        String(
+            format: NSLocalizedString(
+                "settings_local_cache_size",
+                value: "Local cache: %d entries, %@",
+                comment: "Einstellungen: lokaler Cache, Anzahl und Größe"
+            ),
+            localCacheCount,
+            ByteCountFormatter.string(
+                fromByteCount: Int64(localCacheSizeInBytes), countStyle: .file
+            )
+        )
     }
 
     public func applyBaseURL() {
@@ -50,6 +79,8 @@ public final class SettingsViewModel {
                 message: APIError.englishFallback(for: ErrorCodes.upstream)
             )
         }
+        // Das Laden selbst kann einen Eintrag geschrieben haben.
+        refreshLocalCacheInfo()
     }
 
     /// Speichern (Booleans als echte JSON-Bools).
@@ -76,29 +107,59 @@ public final class SettingsViewModel {
         }
     }
 
-    /// Cache leeren (Anzahl melden, Einstellungen bleiben erhalten).
+    /// Beide Caches leeren (Anzahlen melden, Einstellungen bleiben
+    /// erhalten): zuerst den lokalen Offline-Cache — synchron und auch
+    /// ohne Server erreichbar —, dann den Server-Cache. Scheitert der
+    /// Server, bleibt die lokale Leerung bestehen und wird gemeldet.
     public func clearCache(onSessionExpired: () -> Void) async {
         isClearing = true
         self.error = nil
         clearMessage = nil
         defer { isClearing = false }
+        let local = localCache.clearAll()
+        refreshLocalCacheInfo()
         let repo = SettingsRepository(client: store.makeClient())
         do {
-            let count = try await repo.clearCache()
-            clearMessage = String(format: NSLocalizedString("settings_cache_cleared", value: "Cache cleared (%d files).", comment: "Einstellungen: Cache geleert"), count)
+            let serverCount = try await repo.clearCache()
+            // Während des Server-Aufrufs kann wieder etwas gelandet sein.
+            refreshLocalCacheInfo()
+            clearMessage = String(
+                format: NSLocalizedString(
+                    "settings_cache_cleared_both",
+                    value: "Cache cleared (%d on the server, %d local entries removed).",
+                    comment: "Einstellungen: Server- und lokalen Cache geleert"
+                ),
+                serverCount, local.removedCount
+            )
         } catch let apiError as APIError {
             if SessionRecovery.forceLogout(error: apiError, isLoggedIn: store.isLoggedIn) {
                 store.clear()
                 onSessionExpired()
             } else {
                 self.error = apiError
+                clearMessage = Self.localClearedMessage(removedCount: local.removedCount)
+                refreshLocalCacheInfo()
             }
         } catch {
             self.error = APIError(
                 code: ErrorCodes.upstream,
                 message: APIError.englishFallback(for: ErrorCodes.upstream)
             )
+            clearMessage = Self.localClearedMessage(removedCount: local.removedCount)
+            refreshLocalCacheInfo()
         }
+    }
+
+    /// Meldung für „lokal geleert, Server nicht erreicht".
+    private static func localClearedMessage(removedCount: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "settings_local_cache_cleared",
+                value: "Local cache cleared (%d entries removed); the server cache could not be cleared.",
+                comment: "Einstellungen: nur lokaler Cache geleert"
+            ),
+            removedCount
+        )
     }
 
     /// Abmelden (serverseitig best-effort, lokal immer).
