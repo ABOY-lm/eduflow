@@ -156,17 +156,30 @@ public struct MessagesView: View {
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
     }
 
-    /// Empty-list text for the active local filters (Android wording):
-    /// a specific hint only when it is unambiguous, generic otherwise.
+    /// Empty-list text (Android wording for the specific kinds). The
+    /// decision lives in `MessagesViewModel.emptyStateKind`: specific
+    /// claims only when no more pages are unloaded, generic otherwise
+    /// (with the load-more button below offering the next page).
     private var listEmptyText: String {
-        if vm.unreadOnly && !vm.withFilesOnly && !vm.items.isEmpty && vm.unreadCount == 0 {
+        switch vm.emptyStateKind {
+        case .allRead:
             return NSLocalizedString("messages_empty_unread", value: "All read. Well done.", comment: "Nachrichten: leer, alles gelesen")
-        }
-        if vm.withFilesOnly && !vm.unreadOnly && !vm.items.isEmpty
-            && vm.items.allSatisfy({ $0.attachments.isEmpty }) {
+        case .noMessagesWithFiles:
             return NSLocalizedString("messages_empty_files", value: "No messages with files.", comment: "Nachrichten: leer, keine Dateien")
+        case .generic:
+            return NSLocalizedString("messages_empty", value: "No messages.", comment: "Nachrichten: leer")
         }
-        return NSLocalizedString("messages_empty", value: "No messages.", comment: "Nachrichten: leer")
+    }
+
+    /// Shared load-more action for the non-empty list and for a filtered
+    /// list that is empty on the loaded page(s) only.
+    private var loadMoreButton: some View {
+        PillButton(vm.isLoadingMore ? NSLocalizedString("common_loading", value: "Loading …", comment: "Laden läuft") : String(format: NSLocalizedString("messages_load_more", value: "Load more (%d/%d)", comment: "Nachrichten: mehr laden"), vm.visibleItems.count, vm.total), style: .smallLight) {
+            Task { await vm.loadMore(onSessionExpired: onSessionExpired) }
+        }
+        .disabled(vm.isLoadingMore)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 
     /// Absender einschränken. Eigene Pille mit eigenem Popover — bewusst
@@ -307,6 +320,11 @@ public struct MessagesView: View {
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(48)
+                    // The filter may only empty the loaded page(s):
+                    // keep the next page reachable instead of dead-ending.
+                    if vm.canLoadMore {
+                        loadMoreButton
+                    }
                 } else {
                     ForEach(Array(vm.visibleItems.enumerated()), id: \.element.id) { index, message in
                         MessageRow(
@@ -320,12 +338,7 @@ public struct MessagesView: View {
                         .riseIn(delay: Double(min(index, 8)) * 0.06)
                     }
                     if vm.canLoadMore {
-                        PillButton(vm.isLoadingMore ? NSLocalizedString("common_loading", value: "Loading …", comment: "Laden läuft") : String(format: NSLocalizedString("messages_load_more", value: "Load more (%d/%d)", comment: "Nachrichten: mehr laden"), vm.visibleItems.count, vm.total), style: .smallLight) {
-                            Task { await vm.loadMore(onSessionExpired: onSessionExpired) }
-                        }
-                        .disabled(vm.isLoadingMore)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        loadMoreButton
                     }
                 }
             }

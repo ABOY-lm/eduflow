@@ -198,4 +198,49 @@ struct MessageFiltersTests {
         vm.withFilesOnly = false
         #expect(vm.visibleItems.map(\.id) == [1, 2, 3])
     }
+
+    @Test("Empty state claims all-read only when no page is unloaded")
+    func emptyStateAllReadRequiresFullyLoaded() {
+        let vm = viewModel([message(id: 1), message(id: 2)], seenIds: [1, 2])
+        vm.unreadOnly = true
+        #expect(vm.visibleItems.isEmpty)
+        #expect(!vm.canLoadMore)
+        #expect(vm.emptyStateKind == .allRead)
+
+        // A matching message may still exist on an unloaded page.
+        vm.total = 3
+        #expect(vm.canLoadMore)
+        #expect(vm.emptyStateKind == .generic)
+
+        // Fully loaded again, but an unread message is loaded: no claim.
+        vm.total = 2
+        vm.seenIds = [1]
+        #expect(vm.emptyStateKind == .generic)
+    }
+
+    @Test("Empty state claims no-files only when no page is unloaded")
+    func emptyStateNoFilesRequiresFullyLoaded() {
+        let vm = viewModel([message(id: 1), message(id: 2)], seenIds: [])
+        vm.withFilesOnly = true
+        #expect(vm.visibleItems.isEmpty)
+        #expect(!vm.canLoadMore)
+        #expect(vm.emptyStateKind == .noMessagesWithFiles)
+
+        vm.total = 5
+        #expect(vm.canLoadMore)
+        #expect(vm.emptyStateKind == .generic)
+
+        // Fully loaded, but combined filters stay generic: the empty
+        // result is ambiguous (unread with files may exist loaded).
+        vm.total = 2
+        vm.unreadOnly = true
+        vm.seenIds = [1, 2]
+        #expect(vm.emptyStateKind == .generic)
+
+        // Nothing loaded at all never claims a specific empty state.
+        vm.withFilesOnly = false
+        vm.items = []
+        vm.total = 0
+        #expect(vm.emptyStateKind == .generic)
+    }
 }

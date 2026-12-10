@@ -200,6 +200,26 @@ public final class MessagesViewModel {
         items.filter { !seenIds.contains($0.id) }.count
     }
 
+    /// Why the filtered list is empty. Specific kinds are only claimed
+    /// once every page is loaded: loaded `items` alone cannot prove
+    /// "all read" / "no files" while `canLoadMore` is still true.
+    public enum EmptyStateKind: Sendable, Equatable {
+        case generic
+        case allRead
+        case noMessagesWithFiles
+    }
+
+    public var emptyStateKind: EmptyStateKind {
+        guard visibleItems.isEmpty, !items.isEmpty, !canLoadMore else { return .generic }
+        if unreadOnly && !withFilesOnly && unreadCount == 0 {
+            return .allRead
+        }
+        if withFilesOnly && !unreadOnly && items.allSatisfy({ $0.attachments.isEmpty }) {
+            return .noMessagesWithFiles
+        }
+        return .generic
+    }
+
     public func markSeen(_ id: Int) {
         guard seenIds.insert(id).inserted else {
             return
