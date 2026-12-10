@@ -69,6 +69,31 @@ public final class GradesViewModel {
         return GradesAverage.of(inTab)
     }
 
+    /// Gesamtschnitt über die aktuell sichtbaren Noten (gewähltes
+    /// Halbjahr plus Suche — dieselbe Menge wie die Fach-Karten darunter
+    /// und der Android-Gesamtschnitt über `shown`). Es zählen nur
+    /// klassische Noten von 1 bis 6 mit Gewichtung (fehlende oder
+    /// nullige Gewichtung zählt einfach), zwei Dezimalstellen; `nil`,
+    /// wenn keine Note zählt.
+    public var overallAverage: Double? {
+        GradesAverage.of(visibleGrades)
+    }
+
+    /// Anzahl der Noten, die in `overallAverage` eingehen.
+    public var overallEligibleCount: Int {
+        visibleGrades.filter(Self.countsTowardAverage).count
+    }
+
+    private var visibleGrades: [GradeDTO] {
+        visible.flatMap(\.grades)
+    }
+
+    /// Gleiche Auswahl wie `GradesAverage.of`: klassisch und 1 bis 6.
+    private static func countsTowardAverage(_ item: GradeDTO) -> Bool {
+        guard item.isClassic == true, let num = item.gradeNum else { return false }
+        return (1...6).contains(num)
+    }
+
     public func load(refresh: Bool = false, onSessionExpired: () -> Void) async {
         isLoading = true
         error = nil

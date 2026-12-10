@@ -4,6 +4,9 @@ import SwiftUI
 /// Schnitt rechts, aufklappbare Detailtabelle.
 public struct GradesView: View {
     @Environment(\.colorScheme) private var scheme
+    /// Gleicher Collapse-Zustand wie die obere Leiste: `ScrollOffsetSentinel`
+    /// (macOS 15+) bzw. `TopBarScrollObserver` darunter speisen ihn.
+    @Environment(\.topBarCollapse) private var topBarCollapse
     @State private var vm: GradesViewModel
     /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
     @State private var refresh = RefreshGate()
@@ -37,9 +40,11 @@ public struct GradesView: View {
                         .frame(maxWidth: .infinity)
                         .padding(48)
                 } else if vm.visible.isEmpty {
+                    overallAverageCard
                     EmptyView("No grades.")
                         .padding(48)
                 } else {
+                    overallAverageCard
                     ForEach(Array(vm.visible.enumerated()), id: \.offset) { index, group in
                         subjectCard(group)
                             .riseIn(delay: Double(min(index, 8)) * 0.06)
@@ -69,6 +74,11 @@ public struct GradesView: View {
             .frame(maxWidth: .infinity)
         }
         .background(EduFlowPalette.canvas(scheme))
+        .overlay(alignment: .topLeading) {
+            // Unter macOS 15 gibt es kein `onScrollGeometryChange` für den
+            // Sentinel; dieser Beobachter speist denselben Zustand.
+            TopBarScrollObserver(state: topBarCollapse, token: 0)
+        }
         .navigationTitle(NSLocalizedString("grades_nav", value: "Grades", comment: "Noten: Titel"))
         .task { await vm.load(onSessionExpired: onSessionExpired) }
         .refreshable { await refreshNow() }
@@ -109,7 +119,7 @@ public struct GradesView: View {
     private var summaryStats: String {
         let gradeCount = vm.visible.reduce(0) { $0 + $1.grades.count }
         let subjectCount = vm.visible.count
-        let average = GradesAverage.display(vm.tabAverage)
+        let average = GradesAverage.display(vm.overallAverage)
         return String(
             format: NSLocalizedString(
                 "grades_summary_stats",
@@ -120,6 +130,74 @@ public struct GradesView: View {
             subjectCount,
             average
         )
+    }
+
+    /// Gesamt-Karte über der Fachliste (wie Android): großer gewichteter
+    /// Schnitt über alle sichtbaren Noten. Beim Scrollen — mit demselben
+    /// Zustand wie die obere Leiste — zur kompakten Zeile eingeklappt;
+    /// ohne zählende Note steht dort ausdrücklich, dass Daten fehlen.
+    private var overallAverageCard: some View {
+        let average = vm.overallAverage
+        let compact = topBarCollapse.isCompact
+        return Group {
+            if compact {
+                HStack(spacing: 12) {
+                    Text("Overall average")
+                        .font(UberFont.text(13, weight: .semibold))
+                        .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                    Spacer()
+                    Text(verbatim: "Ø \(GradesAverage.display(average))")
+                        .font(UberFont.text(16, weight: .heavy))
+                        .monospacedDigit()
+                        .foregroundStyle(average == nil ? EduFlowPalette.inkDim(scheme) : EduFlowPalette.ink(scheme))
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Overall average")
+                            .font(UberFont.text(18, weight: .heavy))
+                            .tracking(-0.3)
+                        Text(overallAverageHint(average))
+                            .font(UberFont.text(13))
+                            .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(verbatim: "Ø \(GradesAverage.display(average))")
+                            .font(UberFont.text(26, weight: .heavy))
+                            .tracking(-0.8)
+                            .monospacedDigit()
+                            .foregroundStyle(average == nil ? EduFlowPalette.inkDim(scheme) : EduFlowPalette.ink(scheme))
+                        Text("Overall avg. weighted")
+                            .font(UberFont.text(11, weight: .semibold))
+                            .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                    }
+                }
+            }
+        }
+        // Gleiche Karten-Optik wie `UberCard`, aber in beiden Größen.
+        .padding(.horizontal, compact ? 14 : 22)
+        .padding(.vertical, compact ? 8 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(EduFlowPalette.card(scheme))
+        .clipShape(.rect(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(EduFlowPalette.border(scheme), lineWidth: 1)
+        }
+        .animation(.easeOut(duration: 0.18), value: compact)
+    }
+
+    /// Unterzeile der Gesamt-Karte: Zahl der eingehenden Noten — oder
+    /// ausdrücklich, dass noch keine klassische Note zum Schnitt da ist.
+    private func overallAverageHint(_ average: Double?) -> String {
+        guard average != nil else {
+            return "Not enough data yet — no classic grades (1–6) to average."
+        }
+        let count = vm.overallEligibleCount
+        return count == 1
+            ? "1 classic grade counted · weighted"
+            : "\(count) classic grades counted · weighted"
     }
 
     /// Werkzeugleiste (`.grades-bar`): Tabs, Suche. Bricht auf schmalen
