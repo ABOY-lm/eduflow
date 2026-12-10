@@ -168,6 +168,52 @@ public enum Accent: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public extension Notification.Name {
+    static let themeModeDidChange = Notification.Name("de.eduflow.themeModeDidChange")
+}
+
+/// Theme mode selection (light, dark, system) like Android (`THEME_*`).
+/// Stored in UserDefaults under `de.eduflow.themeMode`; default is system.
+public enum ThemeMode: String, CaseIterable, Identifiable, Sendable {
+    case light, dark, system
+
+    public var id: String { rawValue }
+
+    public static let storageKey = "de.eduflow.themeMode"
+
+    /// Scheme to apply at the app/window level; `nil` (system) follows macOS.
+    public var preferredColorScheme: ColorScheme? {
+        switch self {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return nil
+        }
+    }
+
+    /// Pure resolution (testable): missing, blank or unknown values fall
+    /// back to system. Whitespace/case tolerant, like Android's setter.
+    public static func resolve(raw: String?) -> ThemeMode {
+        guard let raw else { return .system }
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ThemeMode(rawValue: normalized) ?? .system
+    }
+
+    public static func load(from defaults: UserDefaults = .standard) -> ThemeMode {
+        resolve(raw: defaults.string(forKey: storageKey))
+    }
+
+    public static func save(_ mode: ThemeMode, in defaults: UserDefaults = .standard) {
+        defaults.set(mode.rawValue, forKey: storageKey)
+        NotificationCenter.default.post(name: .themeModeDidChange, object: nil)
+    }
+
+    /// Stored choice (defaults to system).
+    public static var stored: ThemeMode {
+        get { load(from: .standard) }
+        set { save(newValue, in: .standard) }
+    }
+}
+
 /// Inter-Typografie wie im Web (`--font-ui`; gebündelt in Resources).
 public enum UberFont {
     public static func text(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
