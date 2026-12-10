@@ -210,24 +210,10 @@ public struct MessagesRepository: Sendable {
     }
 
     /// Dateiname bereinigen (keine Pfad-Trennzeichen, max. 120 Zeichen;
-    /// Fallback nummeriert wie in der Ansicht).
+    /// Fallback nummeriert wie in der Ansicht). Kanonische Umsetzung:
+    /// `AttachmentFile.sanitizedFilename` (u. a. von den AttachmentTests
+    /// geprüft); diese Weiterleitung hält die bestehende API stabil.
     public static func safeFilename(_ name: String, index: Int) -> String {
-        var clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        for separator in ["/", "\\", ":"] {
-            clean = clean.replacingOccurrences(of: separator, with: "_")
-        }
-        clean = clean.filter { !$0.isNewline }
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if clean.isEmpty {
-            return "Datei \(index + 1)"
-        }
-        if clean.count > 120 {
-            let prefix = String(clean.prefix(120)).trimmingCharacters(in: .whitespacesAndNewlines)
-            clean = prefix.isEmpty ? "Datei \(index + 1)" : prefix
-        }
-        if clean == "." || clean == ".." {
-            return "Datei \(index + 1)"
-        }
-        return clean
+        AttachmentFile.sanitizedFilename(name, index: index)
     }
 }

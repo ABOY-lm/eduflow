@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Detail-Ansicht (`.mail-detail`): Kopf mit Likes-Umschalter, Meta,
@@ -6,6 +7,12 @@ public struct ThreadDetail: View {
     @Environment(\.colorScheme) var scheme
     @Environment(\.uberAccent) var accent
     @State private var showLikes = false
+    /// Index, whose downloaded temp file (`vm.downloadedFile`) is actionable.
+    @State private var downloadedIndex: Int?
+    /// Index currently being saved (copy to the chosen location runs async).
+    @State private var busyIndex: Int?
+    /// Per-attachment outcome shown under its row (saved/opened/failed).
+    @State private var statuses: [Int: AttachmentStatus] = [:]
     let message: MessageHeader
     @Bindable var vm: ThreadViewModel
     let onSessionExpired: () -> Void
@@ -30,6 +37,32 @@ public struct ThreadDetail: View {
             return String(format: NSLocalizedString("messages_file_fallback", value: "File %d", comment: "Nachrichten: Dateiname-Fallback"), index + 1)
         }
         return name
+    }
+
+    /// Outcome of one attachment action, shown under that attachment's row.
+    private enum AttachmentStatus {
+        case saved(String)
+        case opened(String)
+        case failed(String)
+
+        var message: String {
+            switch self {
+            case .saved(let name): return "Saved \(name)"
+            case .opened(let name): return "Opened \(name)"
+            case .failed(let text): return text
+            }
+        }
+
+        var isFailure: Bool {
+            if case .failed = self { return true }
+            return false
+        }
+    }
+
+    /// Any attachment action (download via the view model or saving) running;
+    /// serializes actions so the view model's single download slot stays safe.
+    private var isAttachmentBusy: Bool {
+        busyIndex != nil || vm.downloadingIndex != nil
     }
 
     public var body: some View {
@@ -80,27 +113,62 @@ public struct ThreadDetail: View {
                     .font(UberFont.text(14, weight: .heavy))
                 VStack(spacing: 8) {
                     ForEach(message.attachmentNames.indices, id: \.self) { index in
-                        HStack(spacing: 10) {
-                            Text(verbatim: ThreadDetail.attachmentName(message.attachmentNames[index], index: index))
-                                .font(UberFont.text(14, weight: .semibold))
-                            Spacer()
-                            if vm.downloadingIndex == index {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Button(NSLocalizedString("Load", value: "Load", comment: "UI-Literal")) {
-                                    Task {
-                                        await vm.download(
-                                            eventId: message.id,
-                                            index: index,
-                                            filename: ThreadDetail.attachmentName(message.attachmentNames[index], index: index),
-                                            onSessionExpired: onSessionExpired
-                                        )
+                        let displayName = ThreadDetail.attachmentName(message.attachmentNames[index], index: index)
+                        let isDownloaded = downloadedIndex == index && vm.downloadedFile != nil
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 10) {
+                                Text(verbatim: displayName)
+                                    .font(UberFont.text(14, weight: .semibold))
+                                Spacer()
+                                if vm.downloadingIndex == index {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                    Text("Downloading …")
+                                        .font(UberFont.text(12))
+                                        .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                                } else if !isDownloaded {
+                                    Button("Load") {
+                                        loadAttachment(index: index, displayName: displayName)
+                                    }
+                                    .buttonStyle(UberButtonStyle(.smallLight))
+                                    .hoverLift()
+                                    .disabled(isAttachmentBusy)
+                                    .accessibilityLabel(Text("Load attachment \(displayName)"))
+                                }
+                            }
+                            if isDownloaded, let file = vm.downloadedFile {
+                                HStack(spacing: 8) {
+                                    if busyIndex == index {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                        Text("Saving …")
+                                            .font(UberFont.text(12))
+                                            .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                                    } else {
+                                        Button("Open") {
+                                            openLoadedAttachment(index: index, displayName: displayName)
+                                        }
+                                        .buttonStyle(UberButtonStyle(.smallLight))
+                                        .hoverLift()
+                                        .disabled(isAttachmentBusy)
+                                        .accessibilityLabel(Text("Open attachment \(displayName)"))
+                                        Button("Save…") {
+                                            saveLoadedAttachment(index: index, displayName: displayName)
+                                        }
+                                        .buttonStyle(UberButtonStyle(.smallLight))
+                                        .hoverLift()
+                                        .disabled(isAttachmentBusy)
+                                        .accessibilityLabel(Text("Save attachment \(displayName)"))
+                                        ShareLink(NSLocalizedString("Share downloaded file", value: "Share downloaded file", comment: "UI-Literal"), item: file)
+                                            .font(UberFont.text(12, weight: .semibold))
+                                            .disabled(isAttachmentBusy)
                                     }
                                 }
-                                .buttonStyle(UberButtonStyle(.smallLight))
-                                .hoverLift()
-                                .accessibilityLabel(Text(NSLocalizedString("messages_attachment_load", value: "Load attachment", comment: "Nachrichten: Anhang laden") + ": " + ThreadDetail.attachmentName(message.attachmentNames[index], index: index)))
+                            }
+                            if let status = statuses[index] {
+                                Text(verbatim: status.message)
+                                    .font(UberFont.text(12))
+                                    .foregroundStyle(status.isFailure ? EduFlowPalette.red : EduFlowPalette.inkMuted(scheme))
                             }
                         }
                         .padding(.vertical, 10)
@@ -112,10 +180,6 @@ public struct ThreadDetail: View {
                                 .stroke(EduFlowPalette.border(scheme), lineWidth: 1)
                         }
                     }
-                }
-                if let file = vm.downloadedFile {
-                    ShareLink(NSLocalizedString("Share downloaded file", value: "Share downloaded file", comment: "UI-Literal"), item: file)
-                        .font(UberFont.text(14, weight: .semibold))
                 }
             }
             if !vm.thread.replies.isEmpty {
@@ -179,6 +243,86 @@ public struct ThreadDetail: View {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(EduFlowPalette.border(scheme), lineWidth: 1)
         }
+    }
+
+    /// Downloads the attachment to a temp file via the view model (which uses
+    /// the short-lived download token, never the bearer token in a URL).
+    /// A failure becomes a message on this attachment's row instead of the
+    /// thread-wide error, so several files can report independently.
+    private func loadAttachment(index: Int, displayName: String) {
+        guard !isAttachmentBusy else { return }
+        statuses[index] = nil
+        downloadedIndex = nil
+        Task {
+            await vm.download(
+                eventId: message.id,
+                index: index,
+                filename: displayName,
+                onSessionExpired: onSessionExpired
+            )
+            if vm.downloadedFile != nil, vm.error == nil {
+                downloadedIndex = index
+            } else if let error = vm.error {
+                statuses[index] = .failed("Couldn't download \(displayName): \(error.message)")
+                vm.error = nil
+            }
+            // Neither file nor error: the session expired and login takes over.
+        }
+    }
+
+    /// Hands the downloaded temp file to its default app, then schedules its
+    /// removal once the receiving app had a chance to read it.
+    private func openLoadedAttachment(index: Int, displayName: String) {
+        guard downloadedIndex == index, let file = vm.downloadedFile else { return }
+        statuses[index] = nil
+        if AttachmentFile.openWithDefaultApp(file) {
+            statuses[index] = .opened(file.lastPathComponent)
+            AttachmentFile.scheduleTemporaryCleanup(of: file)
+        } else {
+            statuses[index] = .failed("Couldn't open \(displayName).")
+            try? FileManager.default.removeItem(at: file)
+        }
+        vm.downloadedFile = nil
+        downloadedIndex = nil
+    }
+
+    /// Lets the user pick the destination with `NSSavePanel` (defaulting to
+    /// Downloads and the sanitized attachment name), then moves the temp
+    /// file there — the move also removes the temp file. Cancelling the
+    /// panel keeps the downloaded file and its actions available.
+    private func saveLoadedAttachment(index: Int, displayName: String) {
+        guard downloadedIndex == index, let temp = vm.downloadedFile, !isAttachmentBusy else { return }
+        let suggested = AttachmentFile.sanitizedFilename(displayName, index: index)
+        guard let panelURL = presentSavePanel(suggestedName: suggested) else { return }
+        let target = AttachmentFile.saveTarget(fromPanelURL: panelURL, index: index)
+        statuses[index] = nil
+        busyIndex = index
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                try AttachmentFile.saveDownloadedFile(at: temp, to: target)
+            }.result
+            switch result {
+            case .success:
+                statuses[index] = .saved(target.lastPathComponent)
+            case .failure:
+                statuses[index] = .failed("Couldn't save \(target.lastPathComponent).")
+            }
+            vm.downloadedFile = nil
+            downloadedIndex = nil
+            busyIndex = nil
+        }
+    }
+
+    /// Save panel defaulting to Downloads with the sanitized attachment name.
+    private func presentSavePanel(suggestedName: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = "Save Attachment"
+        panel.prompt = "Save"
+        panel.nameFieldStringValue = suggestedName
+        panel.directoryURL = AttachmentFile.downloadsDirectory()
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
     }
 
     private var likesList: some View {
