@@ -30,6 +30,9 @@ struct ContentView: View {
     @State private var topBarCollapse = TopBarCollapseState()
     /// Zähler für „Seite gewechselt" — treibt die Suche nach der Scrollansicht.
     @State private var topBarScrollToken = 0
+    /// Notification scheduler (issue #10): created lazily on first sync
+    /// and kept running only while logged in with a category enabled.
+    @State private var notificationSchedulerController: NotificationSchedulerController?
 
     private var isOnboarding: Bool {
         OnboardingState.shouldShow(isLoggedIn: store.isLoggedIn)
@@ -72,19 +75,55 @@ struct ContentView: View {
             if selection == nil {
                 selection = store.isLoggedIn ? .overview : .login
             }
+            syncNotificationScheduler()
         }
         .onChange(of: store.isLoggedIn) { _, loggedIn in
             selection = loggedIn ? .overview : .login
+            syncNotificationScheduler()
+        }
+        .onChange(of: store.notificationCategories) { _, _ in
+            // Toggled in Settings: start, restart with the new set, or
+            // stop the scheduler when every category is off.
+            syncNotificationScheduler()
         }
     }
 
     /// Abmelden: serverseitig best-effort, lokal immer.
     private func logout() {
+        notificationSchedulerController?.stop()
         Task {
             try? await AuthRepository(client: store.makeClient()).logout()
             store.clear()
             selection = .login
         }
+    }
+
+    /// Keeps the notification scheduler in line with login state and
+    /// the enabled categories: runs only while logged in with at
+    /// least one category on, never polls while logged out or fully
+    /// disabled. The engine is rebuilt with the current categories
+    /// whenever the controller (re)starts it.
+    private func syncNotificationScheduler() {
+        let controller: NotificationSchedulerController
+        if let existing = notificationSchedulerController {
+            controller = existing
+        } else {
+            let tokenStore = store
+            let created = NotificationSchedulerController { categories in
+                NotificationScheduler(
+                    engine: NotificationEngine(
+                        client: tokenStore.makeClient(),
+                        categories: categories
+                    )
+                )
+            }
+            notificationSchedulerController = created
+            controller = created
+        }
+        controller.sync(
+            isLoggedIn: store.isLoggedIn,
+            categories: store.notificationCategories
+        )
     }
 
     @ViewBuilder
