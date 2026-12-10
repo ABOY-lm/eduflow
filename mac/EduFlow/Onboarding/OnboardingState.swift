@@ -78,28 +78,67 @@ private var liveLanguageCode: String?
 /// Gelesene Tabellen je Code (`[:]` = Datei fehlt, reiner Super-Fallback).
 private var liveLanguageTables: [String: [String: String]] = [:]
 
-/// Onboarding-Zustand (reine Logik, ohne UI und ohne Netz, testbar).
+/// Onboarding state (pure logic, no UI/network, testable).
 ///
-/// Das Onboarding erscheint nur beim allerersten Start: keine Sitzung
-/// und Flag noch nie gesetzt. Nach Abmelden geht es direkt zum Login.
+/// Shown only while logged out and the completed onboarding version is
+/// behind `currentOnboardingVersion`. Installs that finished the legacy
+/// V1 flow (boolean flag) migrate to version 1 on first read, so they
+/// see the revised flow once; completing it stores the current version.
+/// Mirrors Android `CURRENT_ONBOARDING_VERSION` (TokenStore.kt).
 public enum OnboardingState {
-    public static let flagKey = "de.eduflow.onboardingCompletedV1"
+    /// Legacy V1 boolean flag. Read only to migrate to the versioned flag.
+    public static let legacyFlagKey = "de.eduflow.onboardingCompletedV1"
+    /// Versioned onboarding flag (Int). `flagKey` is kept as the primary
+    /// key name for existing callers; it now points at the versioned key.
+    public static let flagKey = "de.eduflow.onboardingCompletedVersion"
+    public static let versionKey = flagKey
+    /// Current onboarding version (mirrors Android CURRENT_ONBOARDING_VERSION).
+    public static let currentOnboardingVersion = 2
+    /// Alias for `currentOnboardingVersion`.
+    public static let currentVersion = Self.currentOnboardingVersion
+
+    /// Migrates legacy V1 completion to versioned storage (idempotent).
+    /// A stored versioned value always wins over the legacy flag; with
+    /// neither present the install is new (version 0, nothing stored).
+    @discardableResult
+    public static func migrateLegacyFlagIfNeeded(in defaults: UserDefaults = .standard) -> Int {
+        if defaults.object(forKey: versionKey) != nil {
+            return defaults.integer(forKey: versionKey)
+        }
+        guard defaults.bool(forKey: legacyFlagKey) else { return 0 }
+        defaults.set(1, forKey: versionKey) // V1 boolean counts as version 1.
+        return 1
+    }
+
+    /// Completed onboarding version after migration (0 = never completed).
+    public static func completedVersion(in defaults: UserDefaults = .standard) -> Int {
+        migrateLegacyFlagIfNeeded(in: defaults)
+    }
 
     public static var completed: Bool {
-        UserDefaults.standard.bool(forKey: flagKey)
+        isCompleted(in: .standard)
     }
 
-    public static func complete() {
-        UserDefaults.standard.set(true, forKey: flagKey)
+    public static func isCompleted(in defaults: UserDefaults = .standard) -> Bool {
+        completedVersion(in: defaults) >= currentOnboardingVersion
     }
 
-    /// Setzt die Einführung für einen erneuten Durchlauf zurück.
-    public static func reset() {
-        UserDefaults.standard.removeObject(forKey: flagKey)
+    /// Marks the current onboarding version as completed. A higher
+    /// already-stored version (e.g. from a newer build) is never downgraded.
+    public static func complete(in defaults: UserDefaults = .standard) {
+        defaults.set(max(completedVersion(in: defaults), currentOnboardingVersion), forKey: versionKey)
     }
 
-    public static func shouldShow(isLoggedIn: Bool) -> Bool {
-        !isLoggedIn && !completed
+    /// Resets the introduction for another run (developer "Run onboarding
+    /// again"): clears both the versioned and the legacy flag, so no
+    /// migration resurrects an older completion afterwards.
+    public static func reset(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: versionKey)
+        defaults.removeObject(forKey: legacyFlagKey)
+    }
+
+    public static func shouldShow(isLoggedIn: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        !isLoggedIn && !isCompleted(in: defaults)
     }
 
     /// Server-URL säubern wie die Login-Ansicht (leer → Default).
