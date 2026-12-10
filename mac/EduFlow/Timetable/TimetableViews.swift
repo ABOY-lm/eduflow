@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Stundenplan wie `/stundenplan`: Tag/Woche-Umschalter, Tageskarten
@@ -8,10 +9,14 @@ public struct DayView: View {
     @State private var vm: TimetableViewModel
     /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
     @State private var refresh = RefreshGate()
+    /// Trackpad-Wisch-Monitor (Issue #15): Akkumulator, Flächen und
+    /// lokaler Scroll-Monitor, solange diese Ansicht sichtbar ist.
+    @State private var swipeTracker: TimetableSwipeTracker
     private let onSessionExpired: () -> Void
 
     public init(store: TokenStore, onSessionExpired: @escaping () -> Void) {
         _vm = State(initialValue: TimetableViewModel(store: store))
+        _swipeTracker = State(initialValue: TimetableSwipeTracker())
         self.onSessionExpired = onSessionExpired
     }
 
@@ -76,7 +81,7 @@ public struct DayView: View {
                         }
                     }
                 }
-                .simultaneousGesture(timetableSwipeGesture)
+                .background(SwipeRectProbe { swipeTracker.headerRect = $0 })
                 if let error = vm.error {
                     ErrorView(message: error.message) {
                         Task { await vm.load(onSessionExpired: onSessionExpired) }
@@ -98,7 +103,7 @@ public struct DayView: View {
                             .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                             .frame(maxWidth: .infinity)
                             .padding(48)
-                            .simultaneousGesture(timetableSwipeGesture)
+                            .background(SwipeRectProbe { swipeTracker.emptyRect = $0 })
                     } else {
                         weekMatrix
                     }
@@ -108,7 +113,7 @@ public struct DayView: View {
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(48)
-                        .simultaneousGesture(timetableSwipeGesture)
+                        .background(SwipeRectProbe { swipeTracker.emptyRect = $0 })
                 } else {
                     dayList(vm.dayResponse.lessons)
                 }
@@ -132,6 +137,14 @@ public struct DayView: View {
         .task { await vm.load(onSessionExpired: onSessionExpired) }
         .refreshable { await refreshNow() }
         .onRefreshCommand { requestRefresh() }
+        // Trackpad-Wische kommen als Scroll-Ereignisse (Issue #15):
+        // lokaler Monitor nur, solange diese Ansicht sichtbar ist.
+        .onAppear {
+            MainActor.assumeIsolated { installSwipeMonitor() }
+        }
+        .onDisappear {
+            MainActor.assumeIsolated { swipeTracker.uninstall() }
+        }
     }
 
     // MARK: - Neuladen (Knopf wie bei Nachrichten und Schule, plus ⌘R)
@@ -164,30 +177,21 @@ public struct DayView: View {
         }
     }
 
-    // MARK: - Wischen (Issue #15: links weiter, rechts zurück)
+    // MARK: - Trackpad-Wische (Issue #15: links weiter, rechts zurück)
 
-    /// Horizontales Ziehen (Maus/Trackpad-Klick-Zug) über einer
-    /// Geste — bewusst als `DragGesture` im Zieh-Kanal, nicht im
-    /// Scroll-Kanal: Beide ScrollViews (senkrecht außen, Wochenmatrix
-    /// waagrecht) hören auf Scroll-Ereignisse, die diese Geste nie
-    /// sieht und nie schluckt. Darum gibt es keinen Konflikt mit dem
-    /// waagrechten Scrollen der Wochenmatrix; die Matrix selbst trägt
-    /// die Geste zusätzlich gar nicht (nur Kopfbereich, Tagesliste
-    /// und Leerzustände). `simultaneousGesture` lässt Knöpfe und
-    /// Scrollen parallel zu; ausgewertet wird erst am Gestenende
-    /// (`TimetableSwipe`: Mindeststrecke + horizontale Dominanz),
-    /// danach ist jede Geste verbraucht (Zurücksetzen je Wisch).
-    private var timetableSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24)
-            .onEnded { value in
-                guard !vm.isLoading,
-                    let step = TimetableSwipe.step(
-                        width: Double(value.translation.width),
-                        height: Double(value.translation.height)
-                    )
-                else { return }
-                Task { await vm.step(step, onSessionExpired: onSessionExpired) }
-            }
+    /// Lokalen Scroll-Monitor installieren (einmalig gesichert im
+    /// Tracker). Die Lade-Sperre bleibt hier view-seitig: Der reine
+    /// Akkumulator feuert die Entscheidung, genavigiert wird nur,
+    /// wenn gerade kein Laden läuft — über denselben `step`-Trichter
+    /// wie die ‹ ›-Knöpfe. Kein globaler Monitor (keine
+    /// Accessibility-Freigabe nötig); Abbau in `onDisappear`.
+    @MainActor
+    private func installSwipeMonitor() {
+        swipeTracker.canFire = { !vm.isLoading }
+        swipeTracker.onStep = { step in
+            Task { await vm.step(step, onSessionExpired: onSessionExpired) }
+        }
+        swipeTracker.install()
     }
 
     // MARK: - Tagesliste
@@ -227,15 +231,17 @@ public struct DayView: View {
                 }
             }
         }
-        // Tagesliste ist wischbar (Issue #15); die Wochenmatrix unten nicht.
-        .simultaneousGesture(timetableSwipeGesture)
+        // Tagesliste ist ihre eigene Wischfläche (Issue #15); die
+        // Wochenmatrix unten ist ausgeschlossen (siehe dort).
+        .background(SwipeRectProbe { swipeTracker.dayListRect = $0 })
     }
 
     // MARK: - Wochenmatrix (`.tt-matrix`)
     //
-    // Bewusst ohne Wischgeste: Diese waagrechte ScrollView gehört ganz
-    // dem Scrollen; gewischt wird in der Woche über den Kopfbereich
-    // und die Leerzustände (siehe `timetableSwipeGesture`).
+    // Ausdrücklich AUS der Wischfläche ausgeschlossen: Die waagrechte
+    // ScrollView gehört ganz dem Scrollen (Akzeptanz #15). Ihr
+    // Rechteck wird nur gemessen, damit der Monitor sie in Ruhe
+    // lässt; gewischt wird in der Woche über Kopfbereich/Leerzustände.
 
     private var weekMatrix: some View {
         let days = vm.weekResponse.days
@@ -296,6 +302,7 @@ public struct DayView: View {
             }
             .padding(.vertical, 8)
         }
+        .background(SwipeRectProbe { swipeTracker.matrixRect = $0 })
     }
 
     /// Zeilenraster wie im Web: nur aus regulären Stunden (ohne
@@ -322,6 +329,151 @@ public struct DayView: View {
         let regular = collect(skippingEvents: true)
         if !regular.isEmpty { return regular }
         return collect(skippingEvents: false)
+    }
+}
+
+/// Hält Akkumulator, Wischflächen und den lokalen Scroll-Monitor
+/// für Trackpad-Wische im Stundenplan (Issue #15). Ein lokaler
+/// Monitor sieht nur Ereignisse der eigenen App (kein
+/// Accessibility-Recht nötig) und läuft auf dem Haupt-Thread;
+/// Installation/Abbau sind `@MainActor`-gebunden, der Handler
+/// geht über `assumeIsolated` (lokale Monitore liefern auf Main).
+@MainActor
+private final class TimetableSwipeTracker {
+    var accumulator = TimetableSwipeAccumulator()
+    /// Flächen in SwiftUI-`global`-Koordinaten (von `SwipeRectProbe`).
+    var headerRect: CGRect?
+    var dayListRect: CGRect?
+    var emptyRect: CGRect?
+    /// Wochenmatrix = Ausschlussfläche (reines Scrollen dort).
+    var matrixRect: CGRect?
+    /// Lade-Sperre und Navigation bleiben view-seitig (siehe DayView).
+    var canFire: () -> Bool = { true }
+    var onStep: (Int) -> Void = { _ in }
+
+    private var monitor: Any?
+    /// Identität des Fensters dieser Ansicht (Festpinnen beim
+    /// ersten Ereignis, falls beim Installieren keins Schlüssel war).
+    private var windowID: ObjectIdentifier?
+
+    /// Erlaubte Flächen abzüglich der (in Wochenansicht) Matrix.
+    var swipeScope: TimetableSwipeScope {
+        TimetableSwipeScope(
+            includedRects: [headerRect, dayListRect, emptyRect].compactMap { $0 },
+            excludedRects: matrixRect.map { [$0] } ?? []
+        )
+    }
+
+    /// Einmalig installieren; erneute Aufrufe sind No-Ops. Der
+    /// Handler liest nur Sendable-Werte aus dem Ereignis und geht
+    /// damit auf den Haupt-Aktor (lokale Monitore laufen auf Main).
+    func install() {
+        guard monitor == nil else { return }
+        windowID = NSApp.keyWindow.map(ObjectIdentifier.init)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self else { return event }
+            let eventWindowID = event.window.map(ObjectIdentifier.init)
+            let location = event.locationInWindow
+            let contentRect = event.window?.contentLayoutRect ?? .zero
+            let deltaX = Double(event.scrollingDeltaX)
+            let deltaY = Double(event.scrollingDeltaY)
+            let phase: TimetableSwipePhase
+            switch event.phase {
+            case .began: phase = .began
+            case .changed: phase = .changed
+            case .ended: phase = .ended
+            case .cancelled: phase = .cancelled
+            default: phase = .none
+            }
+            let precise = event.hasPreciseScrollingDeltas
+            let isMomentum = event.momentumPhase != []
+            let consume = MainActor.assumeIsolated {
+                self.decide(
+                    windowID: eventWindowID,
+                    locationInWindow: location,
+                    windowContentRect: contentRect,
+                    deltaX: deltaX,
+                    deltaY: deltaY,
+                    phase: phase,
+                    precise: precise,
+                    isMomentum: isMomentum
+                )
+            }
+            return consume ? nil : event
+        }
+    }
+
+    func uninstall() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        monitor = nil
+        windowID = nil
+        accumulator.reset()
+    }
+
+    /// Entscheidung für ein Scroll-Ereignis: `true` = schlucken
+    /// (Ereignis an den ScrollView nicht weiterreichen).
+    private func decide(
+        windowID eventWindowID: ObjectIdentifier?,
+        locationInWindow: CGPoint,
+        windowContentRect: CGRect,
+        deltaX: Double,
+        deltaY: Double,
+        phase: TimetableSwipePhase,
+        precise: Bool,
+        isMomentum: Bool
+    ) -> Bool {
+        guard let eventWindowID else { return false }
+        // Nur das Fenster dieser Ansicht; erstes Ereignis pinnt es.
+        if windowID == nil { windowID = eventWindowID }
+        guard eventWindowID == windowID else { return false }
+
+        let point = TimetableSwipeScope.globalPoint(
+            locationInWindow: locationInWindow,
+            windowContentRect: windowContentRect
+        )
+        switch accumulator.feed(
+            deltaX: deltaX,
+            deltaY: deltaY,
+            phase: phase,
+            precise: precise,
+            isMomentum: isMomentum,
+            inScope: swipeScope.contains(point)
+        ) {
+        case .pass:
+            return false
+        case .consume:
+            return true
+        case .fire(let step):
+            if canFire() { onStep(step) }
+            return true
+        }
+    }
+}
+
+/// Misst die `global`-Fläche seines Containers per `GeometryReader`
+/// im Hintergrund und meldet sie an den Wisch-Tracker (Issue #15).
+/// Beim Verlassen der Hierarchie (Moduswechsel, Zweigwechsel) meldet
+/// er `nil`, damit keine veralteten Rechtecke stehen bleiben —
+/// etwa das Matrix-Rechteck mitten in der Tagesansicht.
+private struct SwipeRectProbe: View {
+    var onRect: (CGRect?) -> Void
+    @State private var lastRect: CGRect?
+
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { report(geo.frame(in: .global)) }
+                .onChange(of: geo.frame(in: .global)) { _, new in report(new) }
+        }
+        .onDisappear { onRect(nil) }
+    }
+
+    private func report(_ rect: CGRect) {
+        guard rect != lastRect else { return }
+        lastRect = rect
+        onRect(rect)
     }
 }
 
