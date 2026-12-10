@@ -436,21 +436,52 @@ public final class ComposeViewModel {
 
     private static let recipientPageSize = 200
 
+    /// Maximum compose-body length (API contract `docs/API.md`: `body` ≤ 5000).
+    public static let bodyMaxLength = 5000
+
     private let store: TokenStore
 
     public init(store: TokenStore) {
         self.store = store
     }
 
+    /// Search across name, role (`kind`) and `detail` (subjects/class), like
+    /// Android `filterRecipients`. Both sides are folded case/diacritic-
+    /// insensitively, so "Ozdemir" finds "Özdemir" and "gérman" finds
+    /// "German". `localizedCaseInsensitiveContains` alone does not fold
+    /// diacritics (verified), hence the explicit `folding` below. A blank
+    /// (whitespace-only) search keeps the full list. The fixed POSIX locale
+    /// avoids Turkish I folding, mirroring Android's `Locale.ROOT`.
     public var filtered: [RecipientItem] {
-        guard !search.isEmpty else { return recipients }
-        let needle = search.lowercased()
-        return recipients.filter { $0.name.lowercased().contains(needle) }
+        let needle = Self.folded(search.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !needle.isEmpty else { return recipients }
+        return recipients.filter { recipient in
+            Self.folded(recipient.name).contains(needle)
+                || Self.folded(recipient.kind).contains(needle)
+                || Self.folded(recipient.detail).contains(needle)
+        }
     }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "en_US_POSIX")
+        )
+    }
+
+    /// UTF-16 unit count of the body as typed (`body.utf16.count`), matching
+    /// the server (`slice(0, 5000)`), Android (`take`/`length` on `Char`) and
+    /// the web (`maxLength`): an emoji counts as 2 units, a decomposed "é"
+    /// (e + combining accent) as 2. Counting graphemes instead would let
+    /// 5000 emoji pass here and be silently truncated to 2500 server-side.
+    public var bodyUTF16Count: Int { body.utf16.count }
+
+    public var isBodyOverLimit: Bool { bodyUTF16Count > Self.bodyMaxLength }
 
     public var canSend: Bool {
         !selected.isEmpty
             && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isBodyOverLimit
             && !isSending
     }
 
