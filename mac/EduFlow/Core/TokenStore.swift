@@ -235,11 +235,20 @@ public final class TokenStore: @unchecked Sendable {
     }
 
     /// Normalizes a typed server address, mirroring Android
-    /// `normalizeBaseUrl` (TokenStore.kt) rule for rule: adds the scheme
-    /// (`http` when missing, lowercased otherwise), adds the scheme's
-    /// default port when none is given (http → 3000, https → 443), strips
-    /// any existing `/api/v1` suffixes (repeatedly, so the path never
-    /// doubles) and appends `/api/v1/` plus any remaining sub-path.
+    /// `normalizeBaseUrl` (TokenStore.kt) almost rule for rule: adds the
+    /// scheme (`http` when missing, lowercased otherwise), adds the
+    /// scheme's default port when none is given (http → 3000, https → 443),
+    /// strips any existing `/api/v1` suffixes (repeatedly, so the path
+    /// never doubles) and appends `/api/v1/` plus any remaining sub-path.
+    ///
+    /// macOS additionally strips a *leading* `/api/v1` segment (repeatedly
+    /// and segment-boundary aware, so `/api/v10/...` is kept as sub-path):
+    /// a stored URL is re-applied on login, and without the leading strip
+    /// re-normalizing `.../api/v1/custom/` would grow it by one `/api/v1`
+    /// per pass. Android's `normalizeBaseUrl` only strips trailing
+    /// `/api/v1`, so Android has the same growth for a leading `/api/v1`
+    /// plus sub-path; this intentionally deviates from Android to make
+    /// normalization idempotent for all inputs.
     ///
     ///     192.168.1.5      -> http://192.168.1.5:3000/api/v1/
     ///     https://server/  -> https://server:443/api/v1/
@@ -278,6 +287,13 @@ public final class TokenStore: @unchecked Sendable {
         // loop; the bare path without leading slash must go too.
         var cleanPath = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let bareApiPath = "api/v1"
+        // Leading strip (see doc comment: idempotence on re-apply).
+        // Segment-boundary aware: only an exact "api/v1" segment goes,
+        // so "api/v10/..." is kept as sub-path.
+        while cleanPath == bareApiPath || cleanPath.hasPrefix(bareApiPath + "/") {
+            cleanPath = String(cleanPath.dropFirst(bareApiPath.count))
+            cleanPath = cleanPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
         while cleanPath.hasSuffix(apiPath) || cleanPath == bareApiPath {
             cleanPath = removeSuffixOnce(cleanPath, apiPath)
             cleanPath = removeSuffixOnce(cleanPath, bareApiPath)

@@ -78,6 +78,62 @@ struct ServerURLNormalizationTests {
             == "http://host:3000/api/v1/custom/")
     }
 
+    @Test("Unterpfad-URLs sind beim zweiten Normalisieren unverändert (Idempotenz)")
+    func normalizeSubPathIsIdempotent() {
+        // http: Erstdurchlauf aus reinem Unterpfad, danach Fixpunkt.
+        let http = TokenStore.normalizeBaseURL("http://host:3000/custom")
+        #expect(http == "http://host:3000/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL(http) == http)
+        #expect(TokenStore.normalizeBaseURL(TokenStore.normalizeBaseURL(http)) == http)
+        // Bereits normalisierte Unterpfad-URL (mit/ohne Trailing-Slash).
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/custom")
+            == "http://host:3000/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/custom/")
+            == "http://host:3000/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/custom/deeper/")
+            == "http://host:3000/api/v1/custom/deeper/")
+        #expect(TokenStore.normalizeBaseURL(
+            TokenStore.normalizeBaseURL("http://host:3000/api/v1/custom/deeper/"))
+            == "http://host:3000/api/v1/custom/deeper/")
+        // Wiederholter führender /api/v1-Pfad wird mehrfach entfernt.
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/api/v1/custom")
+            == "http://host:3000/api/v1/custom/")
+        // https.
+        let https = TokenStore.normalizeBaseURL("https://server/custom")
+        #expect(https == "https://server:443/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL(https) == https)
+        #expect(TokenStore.normalizeBaseURL("https://server:443/api/v1/custom/") == https)
+        // IPv6.
+        let ipv6 = TokenStore.normalizeBaseURL("http://[::1]:3000/custom")
+        #expect(ipv6 == "http://[::1]:3000/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL(ipv6) == ipv6)
+        #expect(TokenStore.normalizeBaseURL(TokenStore.normalizeBaseURL(ipv6)) == ipv6)
+        let ipv6NoPort = TokenStore.normalizeBaseURL("http://[::1]/custom")
+        #expect(ipv6NoPort == "http://[::1]:3000/api/v1/custom/")
+        #expect(TokenStore.normalizeBaseURL(ipv6NoPort) == ipv6NoPort)
+        // Exakter /api/v1-Pfad (Slash-Varianten) bleibt ohne Unterpfad.
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1")
+            == "http://host:3000/api/v1/")
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/")
+            == "http://host:3000/api/v1/")
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1//")
+            == "http://host:3000/api/v1/")
+    }
+
+    @Test("/api/v10-Segment wird nicht als API-Pfad entfernt")
+    func normalizeDoesNotStripApiV10Segment() {
+        // Segmentgrenze: "api/v10" ist kein "api/v1"-Segment.
+        let once = TokenStore.normalizeBaseURL("http://host:3000/api/v10/custom")
+        #expect(once == "http://host:3000/api/v1/api/v10/custom/")
+        #expect(TokenStore.normalizeBaseURL(once) == once)
+        #expect(TokenStore.normalizeBaseURL("http://host:3000/api/v1/api/v10/custom/")
+            == once)
+        // Auch ein nachgestelltes v10-Segment bleibt erhalten.
+        let trailing = TokenStore.normalizeBaseURL("http://host/custom/api/v10")
+        #expect(trailing == "http://host:3000/api/v1/custom/api/v10/")
+        #expect(TokenStore.normalizeBaseURL(trailing) == trailing)
+    }
+
     @Test("IPv6-Literale mit Klammern bekommen Port und Pfad")
     func normalizeSupportsIpv6Literals() {
         #expect(TokenStore.normalizeBaseURL("[::1]") == "http://[::1]:3000/api/v1/")
@@ -110,6 +166,22 @@ struct ServerURLNormalizationTests {
         // Leer bleibt (wie bisher) der Default, kein Fehler.
         #expect(TokenStore.validatedBaseURL("") == TokenStore.defaultBaseURL)
         #expect(TokenStore.validatedBaseURL("   ") == TokenStore.defaultBaseURL)
+    }
+
+    @Test("validatedBaseURL ist idempotent für gespeicherte Unterpfad-URLs")
+    func validatedIsIdempotentForStoredSubPathURL() {
+        let stored = "http://host:3000/api/v1/custom/"
+        #expect(TokenStore.validatedBaseURL(stored) == stored)
+        #expect(TokenStore.validatedBaseURL(TokenStore.validatedBaseURL(stored) ?? "")
+            == stored)
+        let storedHTTPS = "https://server:443/api/v1/custom/"
+        #expect(TokenStore.validatedBaseURL(storedHTTPS) == storedHTTPS)
+        #expect(TokenStore.validatedBaseURL(TokenStore.validatedBaseURL(storedHTTPS) ?? "")
+            == storedHTTPS)
+        let storedIPv6 = "http://[::1]:3000/api/v1/custom/"
+        #expect(TokenStore.validatedBaseURL(storedIPv6) == storedIPv6)
+        #expect(TokenStore.validatedBaseURL(TokenStore.validatedBaseURL(storedIPv6) ?? "")
+            == storedIPv6)
     }
 
     @Test("Offensichtlich Ungültiges wird abgelehnt")
