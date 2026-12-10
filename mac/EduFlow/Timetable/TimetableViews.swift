@@ -5,6 +5,8 @@ import SwiftUI
 public struct DayView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var vm: TimetableViewModel
+    /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
+    @State private var refresh = RefreshGate()
     private let onSessionExpired: () -> Void
 
     public init(store: TokenStore, onSessionExpired: @escaping () -> Void) {
@@ -16,10 +18,14 @@ public struct DayView: View {
         ScrollView {
             ScrollOffsetSentinel()
             VStack(alignment: .leading, spacing: 14) {
-                PageHead(
-                    "Timetable",
-                    stats: vm.weekMode ? vm.weekResponse.weekLabel : vm.dayResponse.dayLabel
-                )
+                HStack(alignment: .top, spacing: 12) {
+                    PageHead(
+                        "Timetable",
+                        stats: vm.weekMode ? vm.weekResponse.weekLabel : vm.dayResponse.dayLabel
+                    )
+                    refreshButton
+                        .padding(.top, 8)
+                }
                 VStack(spacing: 8) {
                     HStack(spacing: 2) {
                         Button(NSLocalizedString("Day", value: "Day", comment: "UI-Literal")) {
@@ -109,7 +115,38 @@ public struct DayView: View {
         .background(EduFlowPalette.canvas(scheme))
         .navigationTitle(NSLocalizedString("Timetable", value: "Timetable", comment: "Stundenplan: Titel"))
         .task { await vm.load(onSessionExpired: onSessionExpired) }
-        .refreshable { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        .refreshable { await refreshNow() }
+        .onRefreshCommand { requestRefresh() }
+    }
+
+    // MARK: - Neuladen (Knopf wie bei Nachrichten und Schule, plus ⌘R)
+
+    /// Derselbe Knopf wie auf Nachrichten und Schule: Symbol, Tooltip und
+    /// Sperre während des Ladens.
+    private var refreshButton: some View {
+        IconButton(
+            icon: "arrow.clockwise",
+            label: NSLocalizedString("common_refresh", value: "Refresh", comment: "Aktion: neu laden"),
+            disabled: refresh.isRunning || vm.isLoading
+        ) {
+            requestRefresh()
+        }
+    }
+
+    /// Knopf, Ziehgeste und ⌘R landen hier.
+    @MainActor
+    private func requestRefresh() {
+        Task { await refreshNow() }
+    }
+
+    /// Genau eine Anfrage gleichzeitig; `refresh: true` bleibt wie bisher
+    /// (Offline-Cache unverändert).
+    @MainActor
+    private func refreshNow() async {
+        guard !vm.isLoading else { return }
+        await refresh.run {
+            await vm.load(refresh: true, onSessionExpired: onSessionExpired)
+        }
     }
 
     // MARK: - Tagesliste

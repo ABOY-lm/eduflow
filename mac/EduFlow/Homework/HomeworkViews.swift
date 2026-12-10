@@ -71,6 +71,8 @@ fileprivate struct CheckRow: View {
 public struct HomeworkView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var vm: HomeworkViewModel
+    /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
+    @State private var refresh = RefreshGate()
     private let onSessionExpired: () -> Void
 
     public init(store: TokenStore, onSessionExpired: @escaping () -> Void) {
@@ -82,10 +84,14 @@ public struct HomeworkView: View {
         ScrollView {
             ScrollOffsetSentinel()
             VStack(alignment: .leading, spacing: 14) {
-                PageHead(
-                    "Homework",
-                    stats: vm.total == 0 ? nil : String(format: NSLocalizedString("homework_count", value: "%d homework", comment: "Hausaufgaben: Anzahl"), vm.total)
-                )
+                HStack(alignment: .top, spacing: 12) {
+                    PageHead(
+                        "Homework",
+                        stats: vm.total == 0 ? nil : String(format: NSLocalizedString("homework_count", value: "%d homework", comment: "Hausaufgaben: Anzahl"), vm.total)
+                    )
+                    refreshButton
+                        .padding(.top, 8)
+                }
                 controlsCard
                 statGrid
                 if let error = vm.error, vm.items.isEmpty {
@@ -177,7 +183,38 @@ public struct HomeworkView: View {
         .background(EduFlowPalette.canvas(scheme))
         .navigationTitle(NSLocalizedString("Homework", value: "Homework", comment: "Hausaufgaben: Titel"))
         .task { await vm.load(onSessionExpired: onSessionExpired) }
-        .refreshable { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        .refreshable { await refreshNow() }
+        .onRefreshCommand { requestRefresh() }
+    }
+
+    // MARK: - Neuladen (Knopf wie bei Nachrichten und Schule, plus ⌘R)
+
+    /// Derselbe Knopf wie auf Nachrichten und Schule: Symbol, Tooltip und
+    /// Sperre während des Ladens.
+    private var refreshButton: some View {
+        IconButton(
+            icon: "arrow.clockwise",
+            label: NSLocalizedString("common_refresh", value: "Refresh", comment: "Aktion: neu laden"),
+            disabled: refresh.isRunning || vm.isLoading
+        ) {
+            requestRefresh()
+        }
+    }
+
+    /// Knopf, Ziehgeste und ⌘R landen hier.
+    @MainActor
+    private func requestRefresh() {
+        Task { await refreshNow() }
+    }
+
+    /// Genau eine Anfrage gleichzeitig; `refresh: true` bleibt wie bisher
+    /// (Offline-Cache unverändert).
+    @MainActor
+    private func refreshNow() async {
+        guard !vm.isLoading else { return }
+        await refresh.run {
+            await vm.load(refresh: true, onSessionExpired: onSessionExpired)
+        }
     }
 
     /// Filter-Karte (`.controls`).
