@@ -81,6 +81,10 @@ public enum MessagePreview: Sendable {
 public final class MessagesViewModel {
     private static let seenKey = "de.eduflow.seenMessages"
 
+    /// Maximum number of locally seen message IDs kept (issue #22,
+    /// matching Android): older IDs are dropped first.
+    public static let seenCap = 2000
+
     public var items: [MessageDTO] = []
     public var total: Int = 0
     public var type = MessageTypes.alle
@@ -117,11 +121,21 @@ public final class MessagesViewModel {
     /// baut der ViewModel den Client aus dem Store.
     private let clientOverride: APIClient?
     private var searchTask: Task<Void, Never>?
+    /// Defaults holding the persisted seen IDs; injectable for tests,
+    /// production uses `.standard` (the same suite `TokenStore.clear()`
+    /// empties on logout).
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Seen IDs in the order they were marked, most recent last, capped
+    /// at `seenCap`. `seenIds` alone is unordered, so the cap needs this
+    /// ordered mirror to know which IDs are the oldest; `persistSeen()`
+    /// reconciles the two and writes this list.
+    @ObservationIgnored private var orderedSeenIds: [Int] = []
 
-    public init(store: TokenStore, client: APIClient? = nil) {
+    public init(store: TokenStore, client: APIClient? = nil, defaults: UserDefaults = .standard) {
         self.store = store
         self.clientOverride = client
-        seenIds = Set(UserDefaults.standard.array(forKey: Self.seenKey) as? [Int] ?? [])
+        self.defaults = defaults
+        reloadSeenIdsFromDefaults()
     }
 
     public var canLoadMore: Bool { items.count < total }
@@ -228,10 +242,55 @@ public final class MessagesViewModel {
     }
 
     private func persistSeen() {
-        UserDefaults.standard.set(Array(seenIds), forKey: Self.seenKey)
+        // Reconcile the ordered mirror with `seenIds`: surviving IDs keep
+        // their marked order, newly seen IDs (one from `markSeen`, a batch
+        // from `markAllRead` — sorted there for determinism) are appended
+        // as most recent, then the oldest are dropped beyond the cap.
+        let retained = orderedSeenIds.filter { seenIds.contains($0) }
+        let added = seenIds.subtracting(Set(retained)).sorted()
+        var merged = retained + added
+        if merged.count > Self.seenCap {
+            merged = Array(merged.suffix(Self.seenCap))
+            seenIds = Set(merged)
+        }
+        orderedSeenIds = merged
+        defaults.set(merged, forKey: Self.seenKey)
+    }
+
+    /// Dedupe keeping the last occurrence of each ID, then keep only the
+    /// most recent `seenCap` entries (the stored array is oldest-first).
+    private static func trimmedSeenIds(_ stored: [Int]) -> [Int] {
+        var seen = Set<Int>()
+        var newestFirst: [Int] = []
+        newestFirst.reserveCapacity(min(stored.count, seenCap))
+        for id in stored.reversed() where seen.insert(id).inserted {
+            newestFirst.append(id)
+        }
+        return Array(newestFirst.prefix(seenCap).reversed())
+    }
+
+    /// (Re)load the seen state from defaults, trimming an oversized
+    /// stored array to the cap and writing the trimmed list back.
+    ///
+    /// Called on init and at the start of every `load()`: the view
+    /// normally recreates this model on logout/login, but a surviving
+    /// instance would otherwise keep the previous account's in-memory
+    /// IDs after `TokenStore.clear()` emptied the defaults. Reloading
+    /// cannot lose in-session marks — `markSeen`/`markAllRead` persist
+    /// immediately to the same defaults.
+    private func reloadSeenIdsFromDefaults() {
+        let stored = defaults.array(forKey: Self.seenKey) as? [Int] ?? []
+        let trimmed = Self.trimmedSeenIds(stored)
+        orderedSeenIds = trimmed
+        seenIds = Set(trimmed)
+        if trimmed.count != stored.count {
+            defaults.set(trimmed, forKey: Self.seenKey)
+        }
     }
 
     public func load(refresh: Bool = false, onSessionExpired: () -> Void) async {
+        // Pick up a logout reset (issue #22) if this instance survived it.
+        reloadSeenIdsFromDefaults()
         isLoading = true
         error = nil
         markedMessage = nil
