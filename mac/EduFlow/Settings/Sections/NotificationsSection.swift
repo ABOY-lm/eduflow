@@ -26,10 +26,10 @@ struct NotificationsSection: View {
     var body: some View {
         UberCard {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Notifications")
+                Text(NSLocalizedString("settings_notif_title", value: "Notifications", comment: "Settings: notifications title"))
                     .font(UberFont.text(19, weight: .heavy))
                     .tracking(-0.4)
-                Text("EduFlow checks for new entries in the background and shows a local notification.")
+                Text(NSLocalizedString("settings_notif_desc", value: "EduFlow checks for new entries in the background and shows a local notification.", comment: "Settings: notifications description"))
                     .font(UberFont.text(13))
                     .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                 VStack(spacing: 10) {
@@ -70,7 +70,7 @@ struct NotificationsSection: View {
                         NSWorkspace.shared.open(NotificationSystemSettings.notificationsURL)
                     }
                 } else if authorization == .notDetermined, store.notificationsEnabled {
-                    Text("macOS asks for permission the first time you turn a category on.")
+                    Text(NSLocalizedString("settings_notif_permission_hint", value: "macOS asks for permission the first time you turn a category on.", comment: "Settings: notification permission hint"))
                         .font(UberFont.text(12))
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                 }

@@ -260,10 +260,10 @@ public struct HomeworkView: View {
     /// Vier Kennzahlen (`.stat-grid`).
     private var statGrid: some View {
         HStack(spacing: 14) {
-            StatCard("\(vm.counts.offen)", label: "Open")
-            StatCard("\(vm.counts.ueberfaellig)", label: "Overdue", tone: .danger)
-            StatCard("\(vm.counts.erledigt)", label: "Completed", tone: .ok)
-            StatCard("\(vm.counts.papierkorb)", label: "Trash")
+            StatCard("\(vm.counts.offen)", label: NSLocalizedString("homework_filter_open", value: "Open", comment: "Homework: open count"))
+            StatCard("\(vm.counts.ueberfaellig)", label: NSLocalizedString("homework_filter_overdue", value: "Overdue", comment: "Homework: overdue count"), tone: .danger)
+            StatCard("\(vm.counts.erledigt)", label: NSLocalizedString("homework_filter_done", value: "Completed", comment: "Homework: completed count"), tone: .ok)
+            StatCard("\(vm.counts.papierkorb)", label: NSLocalizedString("homework_action_trash", value: "Trash", comment: "Homework: trash count"))
         }
     }
 

@@ -525,7 +525,7 @@ public struct OnboardingServerPage: View {
             Spacer()
             // Ein Knopf in voller Breite wie auf Seite 1 — die Prüfung
             // läuft beim Übernehmen automatisch (Fehler bleiben stehen).
-            PillButton(model.checking ? "Checking connection …" : model.showSuccess ? "Connected" : "Apply & continue") {
+            PillButton(model.checking ? NSLocalizedString("onboarding_checking_connection", value: "Checking connection …", comment: "Onboarding: checking connection") : model.showSuccess ? NSLocalizedString("Verbunden", value: "Connected", comment: "Onboarding: connected") : NSLocalizedString("Übernehmen & weiter", value: "Apply & continue", comment: "Onboarding: apply and continue")) {
                 Task { @MainActor in
                     if await model.proceed(reduceMotion: reduceMotion) {
                         onNext()

@@ -11,10 +11,17 @@ public enum AttachmentFile {
     // MARK: - Filename sanitization
 
     /// Fallback for names that are empty or only dots/underscores after
-    /// cleaning. Kept identical to the pre-existing
-    /// `MessagesRepository.safeFilename` fallback (pinned by MessageTests).
+    /// cleaning. Localized like the view fallback
+    /// `ThreadDetail.attachmentName` (`messages_file_fallback`, pinned by
+    /// AttachmentTests / MessageTests).
     public static func fallbackName(index: Int) -> String {
-        "Datei \(index + 1)"
+        String(
+            format: NSLocalizedString(
+                "messages_file_fallback", value: "File %d",
+                comment: "Messages: attachment filename fallback"
+            ),
+            index + 1
+        )
     }
 
     /// Sanitizes an attachment name for use as a single file name: path

@@ -76,7 +76,7 @@ public struct MessagesView: View {
                 // Ansichten genau so aussieht wie im Web.
                 UberSearchField(
                     text: $searchText,
-                    prompt: NSLocalizedString("messages_search_placeholder", value: "Search messages and senders", comment: "Nachrichten: Suche Platzhalter")
+                    prompt: NSLocalizedString("messages_search_placeholder", value: "Search", comment: "Nachrichten: Suche Platzhalter")
                 )
                 .frame(maxWidth: 320)
                 // Absender-Filter als eigene Pille, kein System-Menü.

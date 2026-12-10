@@ -19,15 +19,15 @@ struct NavigationSection: View {
                         Text(LocalizedStringKey(section.title))
                             .font(UberFont.text(14, weight: .semibold))
                         Spacer()
-                        IconButton(icon: "chevron.up", label: "Move up", help: "Move section up", disabled: index == 0) {
+                        IconButton(icon: "chevron.up", label: NSLocalizedString("common_move_up", value: "Move up", comment: "Action: move up"), help: NSLocalizedString("Bereich nach oben verschieben", value: "Move section up", comment: "Settings: move section up"), disabled: index == 0) {
                             topBarOrder = TopBarConfig.move(topBarOrder, from: index, by: -1)
                             TopBarConfig.save(topBarOrder)
                         }
-                        IconButton(icon: "chevron.down", label: "Move down", help: "Move section down", disabled: index == topBarOrder.count - 1) {
+                        IconButton(icon: "chevron.down", label: NSLocalizedString("common_move_down", value: "Move down", comment: "Action: move down"), help: NSLocalizedString("Bereich nach unten verschieben", value: "Move section down", comment: "Settings: move section down"), disabled: index == topBarOrder.count - 1) {
                             topBarOrder = TopBarConfig.move(topBarOrder, from: index, by: 1)
                             TopBarConfig.save(topBarOrder)
                         }
-                        IconButton(icon: "minus", label: "Remove", help: "Remove section from the bar") {
+                        IconButton(icon: "minus", label: "Remove", help: NSLocalizedString("Bereich aus der Leiste entfernen", value: "Remove section from the bar", comment: "Settings: remove section from the bar")) {
                             topBarOrder = topBarOrder.filter { $0 != section }
                             TopBarConfig.save(topBarOrder)
                         }
@@ -48,7 +48,7 @@ struct NavigationSection: View {
                                 .font(UberFont.text(14, weight: .semibold))
                                 .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                             Spacer()
-                            IconButton(icon: "plus", label: "Add", help: "Add section to the bar") {
+                            IconButton(icon: "plus", label: NSLocalizedString("Hinzufügen", value: "Add", comment: "Settings: add section"), help: NSLocalizedString("Bereich zur Leiste hinzufügen", value: "Add section to the bar", comment: "Settings: add section to the bar")) {
                                 topBarOrder = topBarOrder + [section]
                                 TopBarConfig.save(topBarOrder)
                             }

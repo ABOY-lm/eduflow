@@ -226,7 +226,7 @@ public struct ThreadDetail: View {
                     RoundedRectangle(cornerRadius: 12)
                         .stroke(EduFlowPalette.borderStrong(scheme), lineWidth: 1)
                 }
-            PillButton(vm.isReplying ? "Sending …" : "Replies") {
+            PillButton(vm.isReplying ? NSLocalizedString("Sendet …", value: "Sending …", comment: "Messages: sending") : NSLocalizedString("Antworten", value: "Replies", comment: "Messages: reply action")) {
                 Task { await vm.sendReply(id: message.id, onSessionExpired: onSessionExpired) }
             }
             .disabled(vm.isReplying || isAttachmentBusy || vm.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

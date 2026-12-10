@@ -23,7 +23,7 @@ public struct GradesView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 12) {
                     PageHead(
-                        "Grades",
+                        NSLocalizedString("grades_nav", value: "Grades", comment: "Grades: title"),
                         stats: summaryStats
                     )
                     refreshButton
@@ -142,7 +142,7 @@ public struct GradesView: View {
         return Group {
             if compact {
                 HStack(spacing: 12) {
-                    Text("Overall average")
+                    Text(NSLocalizedString("grades_overall_average", value: "Overall average", comment: "Grades: overall average"))
                         .font(UberFont.text(13, weight: .semibold))
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                     Spacer()
@@ -154,7 +154,7 @@ public struct GradesView: View {
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Overall average")
+                        Text(NSLocalizedString("grades_overall_average", value: "Overall average", comment: "Grades: overall average"))
                             .font(UberFont.text(18, weight: .heavy))
                             .tracking(-0.3)
                         Text(overallAverageHint(average))
@@ -168,7 +168,7 @@ public struct GradesView: View {
                             .tracking(-0.8)
                             .monospacedDigit()
                             .foregroundStyle(average == nil ? EduFlowPalette.inkDim(scheme) : EduFlowPalette.ink(scheme))
-                        Text("Overall avg. weighted")
+                        Text(NSLocalizedString("grades_overall_average_caption", value: "Overall avg. weighted", comment: "Grades: overall average caption"))
                             .font(UberFont.text(11, weight: .semibold))
                             .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                     }
@@ -192,12 +192,20 @@ public struct GradesView: View {
     /// ausdrücklich, dass noch keine klassische Note zum Schnitt da ist.
     private func overallAverageHint(_ average: Double?) -> String {
         guard average != nil else {
-            return "Not enough data yet — no classic grades (1–6) to average."
+            return NSLocalizedString(
+                "grades_overall_no_data",
+                value: "Not enough data yet — no classic grades (1–6) to average.",
+                comment: "Grades: overall average without data"
+            )
         }
-        let count = vm.overallEligibleCount
-        return count == 1
-            ? "1 classic grade counted · weighted"
-            : "\(count) classic grades counted · weighted"
+        return String(
+            format: NSLocalizedString(
+                "grades_overall_count",
+                value: "%lld classic grades counted · weighted",
+                comment: "Grades: counted classic grades (overall average)"
+            ),
+            Int64(vm.overallEligibleCount)
+        )
     }
 
     /// Werkzeugleiste (`.grades-bar`): Tabs, Suche. Bricht auf schmalen

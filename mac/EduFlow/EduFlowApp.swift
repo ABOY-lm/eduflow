@@ -44,7 +44,7 @@ struct EduFlowApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button(NSLocalizedString("common_refresh", value: "Reload", comment: "Menü: neu laden")) {
+                Button(NSLocalizedString("common_refresh", value: "Refresh", comment: "Menü: neu laden")) {
                     RefreshCommand.post()
                 }
                 .keyboardShortcut("r", modifiers: .command)

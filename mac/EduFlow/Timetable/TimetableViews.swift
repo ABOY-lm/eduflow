@@ -221,7 +221,7 @@ public struct DayView: View {
             }
             if !lernzeit.isEmpty {
                 HStack(spacing: 8) {
-                    Tag("Study time", style: .muted)
+                    Tag(NSLocalizedString("Lernzeit", value: "Study time", comment: "Timetable: study time"), style: .muted)
                     Spacer(minLength: 0)
                 }
                 .padding(.top, regular.isEmpty ? 0 : 6)
@@ -532,16 +532,16 @@ public struct LessonCell: View {
             if hasStateTags {
                 HStack(spacing: 6) {
                     if lesson.isCancelled {
-                        Tag("Cancellation", style: .red)
+                        Tag(NSLocalizedString("Entfall", value: "Cancellation", comment: "Timetable: cancellation"), style: .red)
                     }
                     if lesson.isEvent {
-                        Tag("Event", style: .amber)
+                        Tag(NSLocalizedString("Veranstaltung", value: "Event", comment: "Timetable: event"), style: .amber)
                     }
                     if lesson.isOnline {
                         Tag("Online", style: .blue)
                     }
                     if lesson.isLernzeit {
-                        Tag("Study time", style: .muted)
+                        Tag(NSLocalizedString("Lernzeit", value: "Study time", comment: "Timetable: study time"), style: .muted)
                     }
                 }
             }
@@ -601,16 +601,16 @@ public struct LessonRow: View {
                 if hasStateTags {
                     HStack(spacing: 6) {
                         if lesson.isCancelled {
-                            Tag("Cancellation", style: .red)
+                            Tag(NSLocalizedString("Entfall", value: "Cancellation", comment: "Timetable: cancellation"), style: .red)
                         }
                         if lesson.isEvent {
-                            Tag("Event", style: .amber)
+                            Tag(NSLocalizedString("Veranstaltung", value: "Event", comment: "Timetable: event"), style: .amber)
                         }
                         if lesson.isOnline {
                             Tag("Online", style: .blue)
                         }
                         if lesson.isLernzeit {
-                            Tag("Study time", style: .muted)
+                            Tag(NSLocalizedString("Lernzeit", value: "Study time", comment: "Timetable: study time"), style: .muted)
                         }
                     }
                 }
