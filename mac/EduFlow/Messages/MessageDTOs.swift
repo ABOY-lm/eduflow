@@ -129,11 +129,13 @@ public struct ThreadSummary: Decodable, Sendable {
     public init() {}
 }
 
-/// Empfänger (`app.py` `get_recipients`: `{id, name, kind}`, nach Name).
+/// Empfänger (`app.py` `get_recipients`: `{id, name, kind, detail}`, nach Name).
+/// `detail` ist optional (Fächer/Klasse, z. B. vom Demo-Provider und Android).
 public struct RecipientItem: Decodable, Sendable {
     public var id: String = ""
     public var name: String = ""
     public var kind: String = ""
+    public var detail: String = ""
 
     public init() {}
 
@@ -142,10 +144,11 @@ public struct RecipientItem: Decodable, Sendable {
         id = (try? box.decodeIfPresent(String.self, forKey: .id)) ?? ""
         name = (try? box.decodeIfPresent(String.self, forKey: .name)) ?? ""
         kind = (try? box.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        detail = (try? box.decodeIfPresent(String.self, forKey: .detail)) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind
+        case id, name, kind, detail
     }
 }
 

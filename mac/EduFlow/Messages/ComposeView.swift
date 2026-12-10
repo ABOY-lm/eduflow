@@ -40,8 +40,15 @@ public struct ComposeView: View {
                             ForEach(vm.filtered, id: \.id) { recipient in
                                 UberCheckRow(isOn: vm.selected.contains(recipient.id)) {
                                     HStack {
-                                        Text(recipient.name)
-                                            .font(UberFont.text(14, weight: .medium))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(recipient.name)
+                                                .font(UberFont.text(14, weight: .medium))
+                                            if !recipient.detail.isEmpty {
+                                                Text(recipient.detail)
+                                                    .font(UberFont.text(12))
+                                                    .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                                            }
+                                        }
                                         Spacer()
                                         // `kind` ist ein stabiler API-Wert ("teacher"/"student"), kein Text – der
                                             // Klartext kommt aus dem Katalog, sonst stünde hier das deutsche
@@ -75,6 +82,17 @@ public struct ComposeView: View {
                         TextEditor(text: $vm.body)
                             .font(UberFont.text(14))
                             .frame(minHeight: 120)
+                        HStack {
+                            Spacer()
+                            Text(verbatim: "\(vm.bodyCharacterCount)/\(ComposeViewModel.bodyMaxLength)")
+                                .font(UberFont.text(12))
+                                .foregroundStyle(vm.isBodyOverLimit ? EduFlowPalette.red : EduFlowPalette.inkMuted(scheme))
+                        }
+                        if vm.isBodyOverLimit {
+                            Text("Message is too long (maximum 5,000 characters).")
+                                .font(UberFont.text(12))
+                                .foregroundStyle(EduFlowPalette.red)
+                        }
                     }
                 }
                 if let error = vm.error {

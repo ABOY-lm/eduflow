@@ -393,21 +393,49 @@ public final class ComposeViewModel {
 
     private static let recipientPageSize = 200
 
+    /// Maximum compose-body length (API contract `docs/API.md`: `body` ≤ 5000).
+    public static let bodyMaxLength = 5000
+
     private let store: TokenStore
 
     public init(store: TokenStore) {
         self.store = store
     }
 
+    /// Search across name, role (`kind`) and `detail` (subjects/class), like
+    /// Android `filterRecipients`. Both sides are folded case/diacritic-
+    /// insensitively, so "Ozdemir" finds "Özdemir" and "gérman" finds
+    /// "German". `localizedCaseInsensitiveContains` alone does not fold
+    /// diacritics (verified), hence the explicit `folding` below. A blank
+    /// (whitespace-only) search keeps the full list. The fixed POSIX locale
+    /// avoids Turkish I folding, mirroring Android's `Locale.ROOT`.
     public var filtered: [RecipientItem] {
-        guard !search.isEmpty else { return recipients }
-        let needle = search.lowercased()
-        return recipients.filter { $0.name.lowercased().contains(needle) }
+        let needle = Self.folded(search.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !needle.isEmpty else { return recipients }
+        return recipients.filter { recipient in
+            Self.folded(recipient.name).contains(needle)
+                || Self.folded(recipient.kind).contains(needle)
+                || Self.folded(recipient.detail).contains(needle)
+        }
     }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "en_US_POSIX")
+        )
+    }
+
+    /// Grapheme-cluster count of the body as typed (`String.count`):
+    /// a composed "é" (e + combining accent) and an emoji each count as 1.
+    public var bodyCharacterCount: Int { body.count }
+
+    public var isBodyOverLimit: Bool { bodyCharacterCount > Self.bodyMaxLength }
 
     public var canSend: Bool {
         !selected.isEmpty
             && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isBodyOverLimit
             && !isSending
     }
 
