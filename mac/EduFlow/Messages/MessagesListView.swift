@@ -281,6 +281,9 @@ public struct MessagesView: View {
         .refreshable {
             await vm.load(refresh: true, onSessionExpired: onSessionExpired)
         }
+        .onRefreshCommand {
+            Task { await vm.load(refresh: true, onSessionExpired: onSessionExpired) }
+        }
     }
 }
 

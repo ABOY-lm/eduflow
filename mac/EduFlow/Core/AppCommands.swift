@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 // MARK: - ⌘R („neu laden") ohne Scene-Zugriff
@@ -22,26 +21,6 @@ public enum RefreshCommand {
         NotificationCenter.default.post(name: notification, object: nil)
     }
 
-    /// Ist das Tastenereignis ⌘R? Genau Command, keine Zusatztasten und
-    /// keine Wiederholung beim Gedrückthalten (sonst feuert es mehrfach).
-    /// Caps Lock, fn und Ziffernblock zählen nicht mit (wie bei
-    /// Menü-Kürzeln üblich); das physische R greift auch bei fremdem
-    /// Tastaturlayout.
-    public static func matches(_ event: NSEvent) -> Bool {
-        guard !event.isARepeat else { return false }
-        let flags = event.modifierFlags
-            .intersection(.deviceIndependentFlagsMask)
-            .subtracting([.capsLock, .numericPad, .function])
-        guard flags == .command else { return false }
-        if event.keyCode == Self.rKeyCode {
-            return true
-        }
-        return event.charactersIgnoringModifiers?.lowercased() == "r"
-    }
-
-    /// Physische R-Taste (ANSI/ISO/JIS gleich), damit ⌘R auch bei einem
-    /// nicht-lateinischen Layout ankommt.
-    static let rKeyCode: UInt16 = 15
 }
 
 /// Ein Neulade-Lauf pro Seite, nie zwei gleichzeitig.
@@ -76,63 +55,6 @@ extension View {
     public func onRefreshCommand(_ action: @escaping @MainActor () -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: RefreshCommand.notification)) { _ in
             action()
-        }
-    }
-}
-
-/// Unsichtbar in `ContentView`: nimmt ⌘R an, solange jemand angemeldet ist.
-///
-/// Lokale Beobachter laufen im Haupt-Thread und vor der Menübehandlung. Das
-/// Ereignis wird geschluckt, damit macOS keinen Warnton spielt; ohne
-/// Anmeldung bleibt es unangetastet.
-struct RefreshShortcutMonitor: NSViewRepresentable {
-    let isEnabled: Bool
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(isEnabled: isEnabled)
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        context.coordinator.start()
-        return NSView(frame: .zero)
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.isEnabled = isEnabled
-    }
-
-    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
-        coordinator.stop()
-    }
-
-    final class Coordinator {
-        var isEnabled: Bool
-        private var monitor: Any?
-
-        init(isEnabled: Bool) {
-            self.isEnabled = isEnabled
-        }
-
-        deinit {
-            stop()
-        }
-
-        func start() {
-            guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.isEnabled, RefreshCommand.matches(event) else {
-                    return event
-                }
-                RefreshCommand.post()
-                return nil
-            }
-        }
-
-        func stop() {
-            if let monitor {
-                NSEvent.removeMonitor(monitor)
-            }
-            monitor = nil
         }
     }
 }
