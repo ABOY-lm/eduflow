@@ -7,8 +7,9 @@ import Testing
 /// `/me` returns exactly `{subdomain, username}` (API: `AuthService.current`
 /// selects only those columns — no school-name field exists). Checked:
 /// request shape and parsing, tolerance for unknown/missing fields, the
-/// LocalCache fallback of `getCached`, failures without a cache, and the
-/// display resolution that falls back to the login-saved TokenStore values.
+/// LocalCache fallback of `getCached`, failures without a cache, the
+/// display resolution to login-saved TokenStore values, and rejection
+/// of a previous user's path-keyed cached `/me` identity.
 /// Serialized: the stub protocol handler is shared state within this suite.
 @Suite(.serialized)
 struct ProfileMeTests {
@@ -33,6 +34,12 @@ struct ProfileMeTests {
             )!
             return (data, response)
         }
+    }
+
+    private func makeCache() -> (LocalCache, URL) {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("eduflow-me-\(UUID().uuidString)", isDirectory: true)
+        return (LocalCache.isolated(directory), directory)
     }
 
     private func makeMe(username: String, subdomain: String) -> MeInfo {
@@ -65,9 +72,9 @@ struct ProfileMeTests {
         #expect(me.subdomain == "schule")
         #expect(me.username == "lena")
 
-        // Fresh /me values win over the login-saved TokenStore values.
+        // Same identity as saved at login: /me values are accepted.
         let display = AccountProfileDisplay.resolve(
-            me: me, storedUsername: "alt", storedSubdomain: "alte-schule"
+            me: me, storedUsername: "lena", storedSubdomain: "schule"
         )
         #expect(display.username == "lena")
         #expect(display.school == "schule")
@@ -104,6 +111,99 @@ struct ProfileMeTests {
         let cached = try await AuthRepository(client: client(cache: cache)).me()
         #expect(cached.username == "lena")
         #expect(cached.subdomain == "schule")
+
+        // Same user: the cached identity matching the login still
+        // displays after a finished load, and no hint is shown.
+        let display = AccountProfileDisplay.resolve(
+            me: cached, storedUsername: "lena", storedSubdomain: "schule",
+            loadFinished: true
+        )
+        #expect(display.username == "lena")
+        #expect(display.school == "schule")
+        #expect(!display.showUnavailableHint)
+    }
+
+    @Test("Fremde gecachte Identität wird bei TOKEN_INVALID nie angezeigt")
+    func crossUserCachedIdentityRejectedOnTokenInvalid() async throws {
+        let (cache, directory) = makeCache()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // User A populates the shared path-keyed /me cache.
+        stub(status: 200, body: #"{"subdomain":"schule-a","username":"anna"}"#)
+        let seeded = try await AuthRepository(client: client(cache: cache)).me()
+        #expect(seeded.username == "anna")
+        #expect(seeded.subdomain == "schule-a")
+
+        // User B (TokenStore identity bert/schule-b) opens settings;
+        // /me fails and getCached serves A's entry at repository level.
+        stub(status: 401, body: #"{"error":"ungueltig","code":"TOKEN_INVALID"}"#)
+        let cached = try await AuthRepository(client: client(cache: cache)).me()
+        #expect(cached.username == "anna") // flaw seeded: repo returns A
+
+        // resolve rejects both mismatching fields: B shows, never A.
+        let display = AccountProfileDisplay.resolve(
+            me: cached, storedUsername: "bert", storedSubdomain: "schule-b",
+            loadFinished: true
+        )
+        #expect(display.username == "bert")
+        #expect(display.school == "schule-b")
+        #expect(!display.showUnavailableHint)
+    }
+
+    @Test("Fremde gecachte Identität wird bei UPSTREAM nie angezeigt")
+    func crossUserCachedIdentityRejectedOnUpstream() async throws {
+        let (cache, directory) = makeCache()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        stub(status: 200, body: #"{"subdomain":"schule-a","username":"anna"}"#)
+        _ = try await AuthRepository(client: client(cache: cache)).me()
+
+        // Same cross-user cache, now via the upstream fallback path.
+        stub(status: 502, body: #"{"error":"kaputt","code":"UPSTREAM"}"#)
+        let cached = try await AuthRepository(client: client(cache: cache)).me()
+        #expect(cached.username == "anna")
+
+        let display = AccountProfileDisplay.resolve(
+            me: cached, storedUsername: "bert", storedSubdomain: "schule-b"
+        )
+        #expect(display.username == "bert")
+        #expect(display.school == "schule-b")
+    }
+
+    @Test("Ablehnung abweichender /me-Felder wirkt je Feld, exakt ohne Case-Faltung")
+    func displayRejectsMismatchedMeFieldsPerField() {
+        // Subdomain-only mismatch: username matches, school falls back.
+        let subOnly = AccountProfileDisplay.resolve(
+            me: makeMe(username: "bert", subdomain: "schule-a"),
+            storedUsername: "bert", storedSubdomain: "schule-b"
+        )
+        #expect(subOnly.username == "bert")
+        #expect(subOnly.school == "schule-b")
+
+        // Username-only mismatch: subdomain matches, username falls back.
+        let userOnly = AccountProfileDisplay.resolve(
+            me: makeMe(username: "anna", subdomain: "schule-b"),
+            storedUsername: "bert", storedSubdomain: "schule-b"
+        )
+        #expect(userOnly.username == "bert")
+        #expect(userOnly.school == "schule-b")
+
+        // Exact comparison after trimming, no silent case-folding:
+        // a casing difference is a mismatch, stored casing displays.
+        let cased = AccountProfileDisplay.resolve(
+            me: makeMe(username: "Bert", subdomain: "Schule-B"),
+            storedUsername: "bert", storedSubdomain: "schule-b"
+        )
+        #expect(cased.username == "bert")
+        #expect(cased.school == "schule-b")
+
+        // Matching after trimming is accepted.
+        let matching = AccountProfileDisplay.resolve(
+            me: makeMe(username: " bert ", subdomain: " schule-b "),
+            storedUsername: "bert", storedSubdomain: "schule-b"
+        )
+        #expect(matching.username == "bert")
+        #expect(matching.school == "schule-b")
     }
 
     @Test("me ohne Cache reicht Fehler durch (UI fällt dann auf Login-Werte zurück)")
@@ -127,15 +227,24 @@ struct ProfileMeTests {
         #expect(stored.username == "lena")
         #expect(stored.school == "schule")
 
-        // Per-field fallback: blank /me username falls back, a fresh
-        // subdomain still wins.
+        // Per-field fallback plus rejection: blank /me username falls
+        // back, and a /me subdomain differing from the stored one is
+        // rejected (a previous user's cache must never win).
         let mixed = AccountProfileDisplay.resolve(
             me: makeMe(username: "  ", subdomain: "neue-schule"),
             storedUsername: "lena",
             storedSubdomain: "schule"
         )
         #expect(mixed.username == "lena")
-        #expect(mixed.school == "neue-schule")
+        #expect(mixed.school == "schule")
+
+        // No stored identity to mismatch against: /me accepted as-is.
+        let accepted = AccountProfileDisplay.resolve(
+            me: makeMe(username: "lena", subdomain: "schule"),
+            storedUsername: "", storedSubdomain: ""
+        )
+        #expect(accepted.username == "lena")
+        #expect(accepted.school == "schule")
     }
 
     @Test("Anzeige ohne bekannte Werte bleibt leer, Initialen mit Platzhalter")
@@ -148,6 +257,29 @@ struct ProfileMeTests {
         #expect(empty.username.isEmpty)
         #expect(empty.school.isEmpty)
         #expect(empty.initials == "–")
+
+        // Unavailable hint keys off resolved emptiness once a load has
+        // finished — for a failed load (me nil) and for a successful
+        // but empty /me (200 {} decoded to blanks) alike; not while
+        // still loading, and not when login values resolved.
+        #expect(AccountProfileDisplay.resolve(
+            me: makeMe(username: "", subdomain: ""),
+            storedUsername: "", storedSubdomain: "",
+            loadFinished: true
+        ).showUnavailableHint)
+        #expect(AccountProfileDisplay.resolve(
+            me: nil, storedUsername: "", storedSubdomain: "",
+            loadFinished: true
+        ).showUnavailableHint)
+        #expect(!AccountProfileDisplay.resolve(
+            me: nil, storedUsername: "", storedSubdomain: "",
+            loadFinished: false
+        ).showUnavailableHint)
+        #expect(!AccountProfileDisplay.resolve(
+            me: makeMe(username: "", subdomain: ""),
+            storedUsername: "lena", storedSubdomain: "schule",
+            loadFinished: true
+        ).showUnavailableHint)
 
         #expect(AccountProfileDisplay(username: "lena mustermann", school: "").initials == "LM")
         #expect(AccountProfileDisplay(username: "lena", school: "").initials == "L")
