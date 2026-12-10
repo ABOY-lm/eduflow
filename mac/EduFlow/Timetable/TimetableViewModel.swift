@@ -20,6 +20,55 @@ public enum TimetableDates {
     }
 }
 
+/// Reine Navigationslogik für Tag/Woche. Knöpfe und Wischgeste
+/// laufen über dieselben Schritte, damit beide gleich navigieren.
+public enum TimetableNavigation {
+    /// Tage pro Schritt: ein Tag in der Tagesansicht, eine Woche
+    /// (7 Tage) in der Wochenansicht.
+    public static func stepDays(weekMode: Bool, step: Int) -> Int {
+        weekMode ? step * 7 : step
+    }
+
+    public static func shiftedDay(_ day: String, weekMode: Bool, step: Int) -> String {
+        TimetableDates.shifted(day, days: stepDays(weekMode: weekMode, step: step))
+    }
+
+    /// Ist der gezeigte Tag heute (Tagesansicht: Anker gleich heute)?
+    public static func isToday(day: String, today: String) -> Bool {
+        day == today
+    }
+
+    /// Enthält die geladene Woche heute? In der Wochenansicht ist der
+    /// Anker nur irgendein Tag der Woche, darum zählt die Fahne an
+    /// den Tagesobjekten (leer vor dem ersten Laden = nicht heute).
+    public static func weekContainsToday(days: [TimetableWeekDay]) -> Bool {
+        days.contains { $0.isToday }
+    }
+}
+
+/// Reine Klassifikation einer horizontalen Wischbewegung (Issue #15):
+/// links wischen = weiter (`+1`), rechts wischen = zurück (`−1`),
+/// wie der Android-`swipeToStep`. Nur eindeutige horizontale
+/// Bewegungen ab Mindeststrecke zählen — vertikales Ziehen oder
+/// kurzes Antippen navigiert nie.
+public enum TimetableSwipe {
+    /// Mindeststrecke (Punkte) in der Breite, ab der ein Wisch zählt.
+    public static let minimumDistance = 48.0
+
+    /// Schritt aus der Endübersetzung einer Geste, sonst `nil`
+    /// (zu kurz oder nicht klar horizontal: Breite muss mindestens
+    /// doppelt so groß wie die Höhe sein).
+    public static func step(
+        width: Double,
+        height: Double,
+        minimumDistance: Double = TimetableSwipe.minimumDistance
+    ) -> Int? {
+        let horizontal = abs(width)
+        guard horizontal >= minimumDistance, horizontal >= 2 * abs(height) else { return nil }
+        return width < 0 ? 1 : -1
+    }
+}
+
 /// Stundenplan-Logik (Tag mit Zurück/Heute/Weiter, Woche in
 /// Sieben-Tage-Schritten, Heute springt in die aktuelle Woche).
 @MainActor
@@ -71,8 +120,17 @@ public final class TimetableViewModel {
         }
     }
 
+    /// Ob die sichtbare Periode heute enthält (Tag: Anker ist heute;
+    /// Woche: ein geladener Tag ist als heute markiert). Steuert den
+    /// Heute-Knopf: aktiv hebt er sich ab, auf heute deaktiviert er.
+    public var isShowingToday: Bool {
+        weekMode
+            ? TimetableNavigation.weekContainsToday(days: weekResponse.days)
+            : TimetableNavigation.isToday(day: day, today: TimetableDates.today())
+    }
+
     public func step(_ days: Int, onSessionExpired: () -> Void) async {
-        day = TimetableDates.shifted(day, days: weekMode ? days * 7 : days)
+        day = TimetableNavigation.shiftedDay(day, weekMode: weekMode, step: days)
         await load(onSessionExpired: onSessionExpired)
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 /// und Wochenmatrix (Stunden × Tage) mit Entfall- und Online-Stil.
 public struct DayView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.uberAccent) private var accent
     @State private var vm: TimetableViewModel
     /// Ein Neulade-Lauf zur Zeit (Knopf, Ziehgeste und ⌘R teilen ihn).
     @State private var refresh = RefreshGate()
@@ -51,10 +52,13 @@ public struct DayView: View {
                         }
                         .buttonStyle(UberButtonStyle(.smallLight))
                         .hoverLift()
+                        // Heute-Affordance: weg vom Heute hebt sich der
+                        // Knopf in Akzent ab, auf heute ist er gesperrt.
                         Button(NSLocalizedString("Today", value: "Today", comment: "UI-Literal")) {
                             Task { await vm.goToday(onSessionExpired: onSessionExpired) }
                         }
-                        .buttonStyle(UberButtonStyle(.smallLight))
+                        .buttonStyle(UberButtonStyle(vm.isShowingToday ? .smallLight : .smallPrimary))
+                        .disabled(vm.isShowingToday)
                         .hoverLift()
                         Button(NSLocalizedString("Continue ›", value: "Continue ›", comment: "UI-Literal")) {
                             Task { await vm.step(1, onSessionExpired: onSessionExpired) }
@@ -62,8 +66,17 @@ public struct DayView: View {
                         .buttonStyle(UberButtonStyle(.smallLight))
                         .hoverLift()
                         Spacer()
+                        // Wochenbezeichnung an den ‹ ›-Knöpfen (wie Androids
+                        // DayHeadRow); die Kopfzeile zeigt sie zusätzlich.
+                        if vm.weekMode, !vm.weekResponse.weekLabel.isEmpty {
+                            Text(verbatim: vm.weekResponse.weekLabel)
+                                .font(UberFont.text(13, weight: .semibold))
+                                .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                                .lineLimit(1)
+                        }
                     }
                 }
+                .simultaneousGesture(timetableSwipeGesture)
                 if let error = vm.error {
                     ErrorView(message: error.message) {
                         Task { await vm.load(onSessionExpired: onSessionExpired) }
@@ -85,6 +98,7 @@ public struct DayView: View {
                             .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                             .frame(maxWidth: .infinity)
                             .padding(48)
+                            .simultaneousGesture(timetableSwipeGesture)
                     } else {
                         weekMatrix
                     }
@@ -94,6 +108,7 @@ public struct DayView: View {
                         .foregroundStyle(EduFlowPalette.inkMuted(scheme))
                         .frame(maxWidth: .infinity)
                         .padding(48)
+                        .simultaneousGesture(timetableSwipeGesture)
                 } else {
                     dayList(vm.dayResponse.lessons)
                 }
@@ -149,6 +164,32 @@ public struct DayView: View {
         }
     }
 
+    // MARK: - Wischen (Issue #15: links weiter, rechts zurück)
+
+    /// Horizontales Ziehen (Maus/Trackpad-Klick-Zug) über einer
+    /// Geste — bewusst als `DragGesture` im Zieh-Kanal, nicht im
+    /// Scroll-Kanal: Beide ScrollViews (senkrecht außen, Wochenmatrix
+    /// waagrecht) hören auf Scroll-Ereignisse, die diese Geste nie
+    /// sieht und nie schluckt. Darum gibt es keinen Konflikt mit dem
+    /// waagrechten Scrollen der Wochenmatrix; die Matrix selbst trägt
+    /// die Geste zusätzlich gar nicht (nur Kopfbereich, Tagesliste
+    /// und Leerzustände). `simultaneousGesture` lässt Knöpfe und
+    /// Scrollen parallel zu; ausgewertet wird erst am Gestenende
+    /// (`TimetableSwipe`: Mindeststrecke + horizontale Dominanz),
+    /// danach ist jede Geste verbraucht (Zurücksetzen je Wisch).
+    private var timetableSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard !vm.isLoading,
+                    let step = TimetableSwipe.step(
+                        width: Double(value.translation.width),
+                        height: Double(value.translation.height)
+                    )
+                else { return }
+                Task { await vm.step(step, onSessionExpired: onSessionExpired) }
+            }
+    }
+
     // MARK: - Tagesliste
 
     /// Reguläre Stunden mit Perioden-Badge; mittägliche Lernzeit läuft
@@ -186,9 +227,15 @@ public struct DayView: View {
                 }
             }
         }
+        // Tagesliste ist wischbar (Issue #15); die Wochenmatrix unten nicht.
+        .simultaneousGesture(timetableSwipeGesture)
     }
 
     // MARK: - Wochenmatrix (`.tt-matrix`)
+    //
+    // Bewusst ohne Wischgeste: Diese waagrechte ScrollView gehört ganz
+    // dem Scrollen; gewischt wird in der Woche über den Kopfbereich
+    // und die Leerzustände (siehe `timetableSwipeGesture`).
 
     private var weekMatrix: some View {
         let days = vm.weekResponse.days
@@ -207,9 +254,18 @@ public struct DayView: View {
                         Text(day.dayName)
                             .font(UberFont.text(14, weight: .heavy))
                             .tracking(-0.3)
+                            .foregroundStyle(
+                                day.isToday
+                                    ? accent.resolved(scheme)
+                                    : EduFlowPalette.ink(scheme)
+                            )
                         Text(day.dayDate)
                             .font(UberFont.text(11, weight: .semibold))
                             .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                        if day.isToday {
+                            Tag("Today", style: .solid)
+                                .padding(.top, 4)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
