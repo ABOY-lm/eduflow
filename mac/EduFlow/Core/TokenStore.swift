@@ -31,9 +31,14 @@ public final class TokenStore: @unchecked Sendable {
     private static let defaultsNotificationMessages = "de.eduflow.notifications.prefs.messages"
     private static let defaultsNotificationHomework = "de.eduflow.notifications.prefs.homework"
     private static let defaultsNotificationGrades = "de.eduflow.notifications.prefs.grades"
+    // Locally seen message IDs (issue #22). Must match `seenKey` in
+    // `MessagesViewModel`, where the seen state lives; logout removes
+    // it here so a different account never inherits it.
+    private static let defaultsSeenMessages = "de.eduflow.seenMessages"
     private static let tokenFileName = "session.token"
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let localCache: LocalCache
 
     public private(set) var token: String = ""
     public private(set) var baseURLString: String = TokenStore.defaultBaseURL
@@ -63,8 +68,9 @@ public final class TokenStore: @unchecked Sendable {
     /// Whether any notification category is enabled at all.
     public var notificationsEnabled: Bool { notificationCategories != .none }
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, cache: LocalCache = .shared) {
         self.defaults = defaults
+        self.localCache = cache
         let stored = Self.readToken()
         token = stored
         let base = defaults.string(forKey: Self.defaultsBaseURL) ?? ""
@@ -130,6 +136,18 @@ public final class TokenStore: @unchecked Sendable {
         defaults.removeObject(forKey: Self.defaultsUsername)
         defaults.removeObject(forKey: Self.defaultsExpires)
         defaults.removeObject(forKey: Self.defaultsDemoMode)
+        // Issue #22: per-account seen state must not survive logout, or
+        // the next account inherits the previous one's read markers and
+        // notification baselines (the next account would then miss
+        // notifications for items already in the old baseline).
+        defaults.removeObject(forKey: Self.defaultsSeenMessages)
+        NotificationBaselineStore(defaults: defaults).reset()
+        // Issue #16 coordination: the path-keyed `LocalCache` (including
+        // `/me`) would otherwise serve the previous user's payloads to
+        // the next session whenever the backend is unreachable.
+        localCache.clear()
+        // Deliberately NOT removed: the notification toggle prefs
+        // (`de.eduflow.notifications.prefs.*`, issue #10) survive logout.
         if wasDemo {
             baseURLString = Self.defaultBaseURL
             defaults.removeObject(forKey: Self.defaultsBaseURL)
@@ -313,7 +331,7 @@ public final class TokenStore: @unchecked Sendable {
             // Nur die App verdraengt den lokalen Rückfall: Faellt das
             // Backend nach einem Neustart aus, zeigt die App weiter die
             // zuletzt geladenen Daten statt den Login zu erzwingen.
-            cache: LocalCache.shared
+            cache: localCache
         )
     }
 
