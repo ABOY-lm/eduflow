@@ -34,7 +34,17 @@ public final class ServerCheckModel {
         checking = true
         result = .none
         defer { checking = false }
-        let target = OnboardingState.sanitizedBaseURL(url)
+        // The health check always runs against the normalized URL
+        // (#17, like Android): a bare IP becomes
+        // `http://<ip>:3000/api/v1/`, `https://…` keeps its scheme with
+        // port 443, existing `/api/v1` paths are not doubled. Obviously
+        // invalid input is rejected here instead of building a broken
+        // URL; `apply()` stores through `TokenStore.setBaseURL`, which
+        // normalizes and validates the same way.
+        guard let target = TokenStore.validatedBaseURL(url) else {
+            result = .failed(message: TokenStore.invalidServerURLMessage)
+            return
+        }
         let client = APIClient(
             baseURL: { target },
             token: { nil },

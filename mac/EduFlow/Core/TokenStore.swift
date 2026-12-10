@@ -151,16 +151,156 @@ public final class TokenStore: @unchecked Sendable {
         defaults.removeObject(forKey: Self.defaultsBaseURL)
     }
 
-    public func setBaseURL(_ url: String) {
+    /// Stores the server URL, normalized like Android (issue #17).
+    /// Obviously invalid input is rejected (returns `false`) and the
+    /// previously stored URL stays untouched, so callers can show
+    /// `invalidServerURLMessage` instead of building requests against a
+    /// broken URL. Empty input falls back to `defaultBaseURL` as before;
+    /// in demo mode the demo server always wins (unchanged behaviour).
+    @discardableResult
+    public func setBaseURL(_ url: String) -> Bool {
         if isDemo {
             baseURLString = Self.demoBaseURL
             defaults.set(Self.demoBaseURL, forKey: Self.defaultsBaseURL)
-            return
+            return true
         }
-        let normalized = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = normalized.isEmpty ? Self.defaultBaseURL : normalized
+        guard let value = Self.validatedBaseURL(url) else { return false }
         baseURLString = value
         defaults.set(value, forKey: Self.defaultsBaseURL)
+        return true
+    }
+
+    // MARK: - Server URL normalization (issue #17, ported from Android)
+
+    /// Path the app appends — all API routes live under `/api/v1`.
+    /// Mirrors `API_PATH` in Android `TokenStore.kt`.
+    private static let apiPath = "/api/v1"
+
+    /// Authority as `host` or `host:port`; host may be a bracketed IPv6
+    /// literal. Mirrors the `AUTHORITY` regex in Android `TokenStore.kt`.
+    private static let authorityRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"^(\[[^\]]+\]|[^:/?#]+)(:\d+)?$"#)
+
+    /// Default port per scheme, mirroring Android `defaultPortFor`: only
+    /// `https` gets 443 (behind a TLS reverse proxy the app runs there,
+    /// 3000 would be closed); everything else gets the local port 3000.
+    private static func defaultPortString(for scheme: String) -> String {
+        scheme == "https" ? ":443" : ":3000"
+    }
+
+    /// Splits `host` / `host:port` (host may be `[::1]`), or `nil` when the
+    /// authority is neither. The port group keeps its leading `:` and is
+    /// empty when absent, exactly like Android's regex groups.
+    private static func parseAuthority(_ authority: String) -> (host: String, port: String)? {
+        guard let regex = authorityRegex else { return nil }
+        let fullRange = NSRange(location: 0, length: authority.utf16.count)
+        guard let match = regex.firstMatch(in: authority, range: fullRange),
+              match.range.location == 0,
+              match.range.length == fullRange.length,
+              match.numberOfRanges > 1,
+              let hostRange = Range(match.range(at: 1), in: authority)
+        else { return nil }
+        var port = ""
+        if match.numberOfRanges > 2 {
+            let portRange = match.range(at: 2)
+            if portRange.location != NSNotFound,
+               let validRange = Range(portRange, in: authority) {
+                port = String(authority[validRange])
+            }
+        }
+        return (String(authority[hostRange]), port)
+    }
+
+    private static func removeSuffixOnce(_ value: String, _ suffix: String) -> String {
+        guard value.hasSuffix(suffix) else { return value }
+        return String(value.dropLast(suffix.count))
+    }
+
+    /// Normalizes a typed server address, mirroring Android
+    /// `normalizeBaseUrl` (TokenStore.kt) rule for rule: adds the scheme
+    /// (`http` when missing, lowercased otherwise), adds the scheme's
+    /// default port when none is given (http → 3000, https → 443), strips
+    /// any existing `/api/v1` suffixes (repeatedly, so the path never
+    /// doubles) and appends `/api/v1/` plus any remaining sub-path.
+    ///
+    ///     192.168.1.5      -> http://192.168.1.5:3000/api/v1/
+    ///     https://server/  -> https://server:443/api/v1/
+    ///
+    /// Blank input falls back to `defaultBaseURL` (never an empty URL).
+    /// A broken authority (e.g. two ports, `1.2.3.4:80:90`) is returned
+    /// with only the scheme added, unchanged — like Android, so the
+    /// mistake stays visible. Use `validatedBaseURL` to reject those.
+    public static func normalizeBaseURL(_ raw: String) -> String {
+        var input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while input.hasSuffix("/") { input.removeLast() }
+        if input.isEmpty { return defaultBaseURL }
+
+        // Add scheme when missing.
+        let withScheme = input.contains("://") ? input : "http://\(input)"
+
+        // Scheme is case-insensitive; stored lowercase so comparisons
+        // (and the port default below) do not depend on the typing.
+        guard let schemeEnd = withScheme.range(of: "://") else { return withScheme }
+        let scheme = String(withScheme[..<schemeEnd.lowerBound]).lowercased()
+        let rest = String(withScheme[schemeEnd.upperBound...])
+
+        // Split authority from path so the authority can be checked alone.
+        let slashIndex = rest.firstIndex(of: "/")
+        let authority = slashIndex.map { String(rest[..<$0]) } ?? rest
+        let path = slashIndex.map { String(rest[rest.index(after: $0)...]) } ?? ""
+
+        // Authority must be host or host:port, otherwise change nothing:
+        // a broken input must surface as an error, not silently point at
+        // a different server.
+        guard let parsed = parseAuthority(authority) else { return withScheme }
+        let port = parsed.port.isEmpty ? defaultPortString(for: scheme) : parsed.port
+
+        // Avoid a doubled API path. Removing only the last occurrence
+        // would leave "api/v1" behind on ".../api/v1/api/v1", hence the
+        // loop; the bare path without leading slash must go too.
+        var cleanPath = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let bareApiPath = "api/v1"
+        while cleanPath.hasSuffix(apiPath) || cleanPath == bareApiPath {
+            cleanPath = removeSuffixOnce(cleanPath, apiPath)
+            cleanPath = removeSuffixOnce(cleanPath, bareApiPath)
+            cleanPath = cleanPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
+
+        var result = "\(scheme)://\(parsed.host)\(port)\(apiPath)/"
+        if !cleanPath.isEmpty { result += "\(cleanPath)/" }
+        return result
+    }
+
+    /// `normalizeBaseURL` plus rejection of obviously invalid input:
+    /// internal whitespace, a scheme other than http/https, a broken
+    /// authority, or a port outside 1...65535 all yield `nil`. Blank
+    /// input still falls back to `defaultBaseURL`.
+    public static func validatedBaseURL(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return defaultBaseURL }
+        if trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) != nil { return nil }
+
+        let normalized = normalizeBaseURL(trimmed)
+        guard let schemeEnd = normalized.range(of: "://") else { return nil }
+        let scheme = String(normalized[..<schemeEnd.lowerBound])
+        guard scheme == "http" || scheme == "https" else { return nil }
+
+        let rest = normalized[schemeEnd.upperBound...]
+        let authority = String(rest.prefix(while: { $0 != "/" }))
+        guard let parsed = parseAuthority(authority), !parsed.port.isEmpty,
+              let portNumber = Int(parsed.port.dropFirst()),
+              (1...65535).contains(portNumber)
+        else { return nil }
+        return normalized
+    }
+
+    /// Message shown when a typed server address is obviously invalid
+    /// (issue #17): the stored URL is kept, the user corrects the input.
+    public static var invalidServerURLMessage: String {
+        NSLocalizedString(
+            "server_url_invalid",
+            value: "Invalid server address. Enter an IP address or host name, optionally with port (e.g. 192.168.1.5).",
+            comment: "Server URL: invalid server address")
     }
 
     /// API-Client mit lebendigen Werten (Token und URL werden pro

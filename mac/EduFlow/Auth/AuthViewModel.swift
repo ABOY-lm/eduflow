@@ -36,8 +36,17 @@ public final class LoginViewModel {
     }
 
     public func applyBaseURL() {
-        store.setBaseURL(baseURL)
-        baseURL = store.baseURLString
+        if store.setBaseURL(baseURL) {
+            baseURL = store.baseURLString
+            clearError()
+        } else {
+            // Obviously invalid input (#17): keep the typed text for
+            // correction, show the message, stored URL stays untouched.
+            error = APIError(
+                code: ErrorCodes.validation,
+                message: TokenStore.invalidServerURLMessage
+            )
+        }
     }
 
     public func startDemo() async -> LoginAction? {
@@ -60,6 +69,11 @@ public final class LoginViewModel {
     /// Anmelden: ok → Sitzung speichern plus Startseite laden;
     /// Zwei-Faktor-Pflicht → Zwischen-Token für genau eine Navigation.
     public func login() async -> LoginAction? {
+        // Normalize the typed server address first (#17): an invalid one
+        // is rejected with `applyBaseURL`'s message instead of sending
+        // the login against a broken URL.
+        applyBaseURL()
+        guard error == nil else { return nil }
         isLoading = true
         error = nil
         defer { isLoading = false }
