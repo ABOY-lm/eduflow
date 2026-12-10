@@ -107,11 +107,16 @@ public final class TwoFAViewModel {
     public var code = ""
     public var isLoading = false
     public var error: APIError?
+    /// Ablaufuhr des Zwischen-Tokens (zehn Minuten ab Code-Schritt).
+    public let expiry: PendingTokenExpiry
+    /// Lokal abgelaufen: Eingabe gesperrt, Meldung sichtbar, zurück zum Login.
+    public private(set) var expired = false
 
     private let store: TokenStore
 
-    public init(store: TokenStore) {
+    public init(store: TokenStore, issuedAt: Date = Date()) {
         self.store = store
+        self.expiry = PendingTokenExpiry(issuedAt: issuedAt)
     }
 
     /// Fehler zurücksetzen (wird beim Tippen aufgerufen).
@@ -119,8 +124,43 @@ public final class TwoFAViewModel {
         error = nil
     }
 
+    /// Ziffernfilter und Längenbegrenzung (wird beim Tippen aufgerufen).
+    public func sanitizeCode() {
+        let filtered = TwoFactorCode.filter(code)
+        if filtered != code {
+            code = filtered
+        }
+    }
+
+    /// Vollständiger Code und keine laufende Anfrage.
+    public var canSubmit: Bool {
+        !expired && !isLoading && TwoFactorCode.isComplete(code)
+    }
+
+    /// Ablauf lokal übernehmen: klare Meldung im bestehenden Fehlerformat
+    /// (`PENDING_INVALID`), damit die Ansicht sie wie eine Server-Meldung zeigt.
+    public func markExpired() {
+        guard !expired else { return }
+        expired = true
+        error = APIError(
+            code: ErrorCodes.pendingInvalid,
+            message: APIError.englishFallback(for: ErrorCodes.pendingInvalid)
+        )
+    }
+
     /// Abschluss: ok → Sitzung speichern plus Startseite laden.
     public func submit(pendingToken: String) async -> Route? {
+        guard !expired else {
+            markExpired()
+            return nil
+        }
+        guard TwoFactorCode.isComplete(code) else {
+            self.error = APIError(
+                code: ErrorCodes.validation,
+                message: APIError.englishFallback(for: ErrorCodes.validation)
+            )
+            return nil
+        }
         isLoading = true
         self.error = nil
         defer { isLoading = false }
@@ -143,6 +183,10 @@ public final class TwoFAViewModel {
                 return nil
             }
         } catch let apiError as APIError {
+            if apiError.code == ErrorCodes.pendingInvalid {
+                // Server sagt dasselbe wie die lokale Uhr: Zwischenschritt weg.
+                expired = true
+            }
             if SessionRecovery.forceLogout(error: apiError, isLoggedIn: store.isLoggedIn) {
                 store.clear()
             }
