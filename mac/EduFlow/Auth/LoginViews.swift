@@ -347,10 +347,13 @@ public struct LoginView: View {
     }
 }
 
-/// Zwei-Faktor direkt auf dem Hintergrund: Code-Feld plus Bestätigen.
+/// Zwei-Faktor direkt auf dem Hintergrund: Ziffernfeld (sechs Stellen),
+/// Hinweis auf die zehn Minuten Gültigkeit, Countdown und bei Ablauf eine
+/// klare Meldung mit Rückkehr zur Anmeldung.
 public struct TwoFAView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var vm: TwoFAViewModel
+    @State private var now = Date()
     private let pendingToken: String
     private let onLoggedIn: (Route) -> Void
     private let onBack: () -> Void
@@ -391,19 +394,23 @@ public struct TwoFAView: View {
                         .padding(.bottom, 6)
                 }
                 AuthLabel(NSLocalizedString("auth_label_code", value: "Code", comment: "Anmeldung: Code-Label"))
-                UberSecureField(
+                UberTextField(
                     text: $vm.code,
                     placeholder: NSLocalizedString("auth_placeholder_code", value: "6-digit code", comment: "Anmeldung: Code-Platzhalter"),
                     icon: "key",
                     isError: vm.error != nil,
-                    autofocus: true,
-                    allowReveal: false
+                    autofocus: true
                 ) { doSubmit() }
-                .onChange(of: vm.code) { vm.clearError() }
+                .onChange(of: vm.code) {
+                    vm.sanitizeCode()
+                    vm.clearError()
+                }
+                .disabled(vm.expired)
+                expiryLine
                 PillButton(vm.isLoading ? NSLocalizedString("Checking …", value: "Checking …", comment: "Anmeldung: prüft") : NSLocalizedString("Confirm", value: "Confirm", comment: "Anmeldung: bestätigen")) {
                     doSubmit()
                 }
-                .disabled(vm.isLoading || vm.code.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(!vm.canSubmit)
                 .padding(.top, 22)
                 Button(NSLocalizedString("Back to sign-in", value: "Back to sign-in", comment: "UI-Literal"), action: onBack)
                     .font(UberFont.text(13, weight: .bold))
@@ -420,9 +427,58 @@ public struct TwoFAView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(transparentBackground ? Color.clear : EduFlowPalette.canvas(scheme))
         .navigationTitle(NSLocalizedString("auth_nav_2fa", value: "Two-factor code", comment: "Anmeldung: 2FA-Titel"))
+        // Countdown lokal weiterzählen und den Ablauf übernehmen; der Task
+        // endet mit der Ansicht.
+        .task {
+            while !Task.isCancelled {
+                now = Date()
+                if vm.expiry.isExpired(at: now) {
+                    vm.markExpired()
+                    break
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        // Nach Ablauf zurück zur Anmeldung — die Meldung bleibt kurz lesbar.
+        .task(id: vm.expired) {
+            guard vm.expired else { return }
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, vm.expired else { return }
+            onBack()
+        }
+    }
+
+    /// Gültigkeitshinweis plus Countdown; nach Ablauf die klare Meldung.
+    private var expiryLine: some View {
+        VStack(spacing: 4) {
+            Text(NSLocalizedString("auth_2fa_validity", value: "The sign-in step is valid for 10 minutes.", comment: "Zwei-Faktor: Gültigkeitshinweis"))
+                .font(UberFont.text(12))
+                .foregroundStyle(EduFlowPalette.inkMuted(scheme))
+                .multilineTextAlignment(.center)
+            HStack(spacing: 6) {
+                Image(systemName: vm.expired ? "exclamationmark.triangle.fill" : "clock")
+                    .font(.system(size: 11, weight: .bold))
+                Text(countdownText)
+                    .monospacedDigit()
+            }
+            .font(UberFont.text(12, weight: .semibold))
+            .foregroundStyle(vm.expired ? EduFlowPalette.red : EduFlowPalette.inkDim(scheme))
+        }
+        .padding(.top, 8)
+    }
+
+    private var countdownText: String {
+        if vm.expired {
+            return NSLocalizedString("auth_2fa_expired_countdown", value: "Code expired — returning to sign-in …", comment: "Zwei-Faktor: abgelaufen")
+        }
+        return String(
+            format: NSLocalizedString("auth_2fa_countdown", value: "Code expires in %@", comment: "Zwei-Faktor: Countdown"),
+            vm.expiry.countdown(at: now)
+        )
     }
 
     private func doSubmit() {
+        guard vm.canSubmit else { return }
         Task {
             if let route = await vm.submit(pendingToken: pendingToken) {
                 onLoggedIn(route)
