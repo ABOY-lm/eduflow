@@ -162,10 +162,10 @@ public struct OverviewView: View {
     private var statsBand: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
             StatCard("\(vm.messagesTotal)", label: "Messages")
-            StatCard("\(vm.homeworkOpen)", label: "Open")
+            StatCard("\(vm.homeworkOpen)", label: NSLocalizedString("homework_filter_open", value: "Open", comment: "Homework: open count"))
             StatCard(
                 "\(vm.homeworkOverdue)",
-                label: "Overdue",
+                label: NSLocalizedString("homework_filter_overdue", value: "Overdue", comment: "Homework: overdue count"),
                 tone: vm.homeworkOverdue > 0 ? .danger : .plain
             )
         }
@@ -262,7 +262,7 @@ public struct OverviewView: View {
                 )
                 Divider()
                 WetterDayCard(
-                    label: "Tomorrow",
+                    label: NSLocalizedString("Morgen", value: "Tomorrow", comment: "Overview: tomorrow"),
                     big: vm.wetter.tomorrow.map { "\($0.max ?? 0)°" } ?? "–",
                     cond: [vm.wetter.tomorrow?.desc, vm.wetter.tomorrow.map { "· \($0.max ?? 0)°/\($0.min ?? 0)°" }].compactMap { $0 }.joined(separator: " "),
                     icon: vm.wetter.tomorrow?.icon,
@@ -813,17 +813,17 @@ private struct WetterSheet: View {
                     Text("Details")
                         .font(UberFont.text(14, weight: .heavy))
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        WetterDetail(label: "Feels like", value: details.feelsLike.map { "\($0)°" } ?? "–")
+                        WetterDetail(label: NSLocalizedString("Gefühlt", value: "Feels like", comment: "Overview: feels like"), value: details.feelsLike.map { "\($0)°" } ?? "–")
                         WetterDetail(
                             label: "Wind",
                             value: [details.windKmh.map { "\($0) km/h" }, details.windDir].compactMap { $0 }.joined(separator: " ")
                         )
-                        WetterDetail(label: "Humidity", value: details.humidity.map { "\($0) %" } ?? "–")
-                        WetterDetail(label: "Pressure", value: details.pressure.map { "\($0) hPa" } ?? "–")
-                        WetterDetail(label: "Clouds", value: details.clouds.map { "\($0) %" } ?? "–")
-                        WetterDetail(label: "View", value: details.visibilityKm.map { "\($0) km" } ?? "–")
-                        WetterDetail(label: "Sunrise", value: details.sunrise ?? "–")
-                        WetterDetail(label: "Sunset", value: details.sunset ?? "–")
+                        WetterDetail(label: NSLocalizedString("Luftfeuchte", value: "Humidity", comment: "Overview: humidity"), value: details.humidity.map { "\($0) %" } ?? "–")
+                        WetterDetail(label: NSLocalizedString("Luftdruck", value: "Pressure", comment: "Overview: pressure"), value: details.pressure.map { "\($0) hPa" } ?? "–")
+                        WetterDetail(label: NSLocalizedString("Wolken", value: "Clouds", comment: "Overview: clouds"), value: details.clouds.map { "\($0) %" } ?? "–")
+                        WetterDetail(label: NSLocalizedString("Sicht", value: "View", comment: "Overview: visibility"), value: details.visibilityKm.map { "\($0) km" } ?? "–")
+                        WetterDetail(label: NSLocalizedString("Sonnenaufgang", value: "Sunrise", comment: "Overview: sunrise"), value: details.sunrise ?? "–")
+                        WetterDetail(label: NSLocalizedString("Sonnenuntergang", value: "Sunset", comment: "Overview: sunset"), value: details.sunset ?? "–")
                     }
                 }
             }

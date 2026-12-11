@@ -98,7 +98,7 @@ public struct ComposeView: View {
                 if let error = vm.error {
                     Notice(error.message)
                 }
-                PillButton(vm.isSending ? "Sending …" : "Send") {
+                PillButton(vm.isSending ? NSLocalizedString("Sendet …", value: "Sending …", comment: "Messages: sending") : NSLocalizedString("Senden", value: "Send", comment: "Messages: send action")) {
                     Task {
                         if await vm.send(onSessionExpired: onSessionExpired) {
                             onSent()

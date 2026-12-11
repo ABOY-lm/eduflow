@@ -249,8 +249,8 @@ public struct OnboardingLanguagePage: View {
                 VStack(spacing: 10) {
                     languageRow(
                         code: nil,
-                        name: "System",
-                        detail: "Follows the system language",
+                        name: NSLocalizedString("System", value: "System", comment: "Onboarding: system language row name"),
+                        detail: NSLocalizedString("Folgt der Systemsprache", value: "Follows the system language", comment: "Onboarding: system language row detail"),
                         percent: nil,
                         selected: selected == nil
                     )
@@ -525,7 +525,7 @@ public struct OnboardingServerPage: View {
             Spacer()
             // Ein Knopf in voller Breite wie auf Seite 1 — die Prüfung
             // läuft beim Übernehmen automatisch (Fehler bleiben stehen).
-            PillButton(model.checking ? "Checking connection …" : model.showSuccess ? "Connected" : "Apply & continue") {
+            PillButton(model.checking ? NSLocalizedString("onboarding_checking_connection", value: "Checking connection …", comment: "Onboarding: checking connection") : model.showSuccess ? NSLocalizedString("Verbunden", value: "Connected", comment: "Onboarding: connected") : NSLocalizedString("Übernehmen & weiter", value: "Apply & continue", comment: "Onboarding: apply and continue")) {
                 Task { @MainActor in
                     if await model.proceed(reduceMotion: reduceMotion) {
                         onNext()

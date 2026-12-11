@@ -6,13 +6,26 @@ import Testing
 /// (pure Foundation behavior, no `NSSavePanel` / `NSWorkspace` UI).
 struct AttachmentTests {
 
+    /// Numbered fallback name as the (localized) implementation produces
+    /// it: the expectation follows the bundle locale ("File …" in English,
+    /// "Datei …" in German), so the pin stays valid on any test host.
+    private func expectedFallback(index: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "messages_file_fallback", value: "File %d",
+                comment: "Messages: attachment filename fallback"
+            ),
+            index + 1
+        )
+    }
+
     // MARK: - Sanitization
 
     @Test("Kept in sync with the pinned repository cases")
     func pinnedCases() {
         #expect(MessagesRepository.safeFilename("../geheim.txt", index: 0) == ".._geheim.txt")
-        #expect(MessagesRepository.safeFilename("   ", index: 2) == "Datei 3")
-        #expect(MessagesRepository.safeFilename(".", index: 0) == "Datei 1")
+        #expect(MessagesRepository.safeFilename("   ", index: 2) == expectedFallback(index: 2))
+        #expect(MessagesRepository.safeFilename(".", index: 0) == expectedFallback(index: 0))
         #expect(AttachmentFile.sanitizedFilename("../geheim.txt", index: 0) == ".._geheim.txt")
         #expect(AttachmentFile.sanitizedFilename("Packliste.pdf", index: 0) == "Packliste.pdf")
     }
@@ -29,13 +42,13 @@ struct AttachmentTests {
 
     @Test("Empty or dot-only names fall back to the numbered name")
     func fallbacks() {
-        #expect(AttachmentFile.sanitizedFilename("", index: 0) == "Datei 1")
-        #expect(AttachmentFile.sanitizedFilename("   ", index: 2) == "Datei 3")
-        #expect(AttachmentFile.sanitizedFilename(".", index: 0) == "Datei 1")
-        #expect(AttachmentFile.sanitizedFilename("..", index: 1) == "Datei 2")
-        #expect(AttachmentFile.sanitizedFilename("...", index: 0) == "Datei 1")
-        #expect(AttachmentFile.sanitizedFilename("/", index: 0) == "Datei 1")
-        #expect(AttachmentFile.sanitizedFilename("///", index: 4) == "Datei 5")
+        #expect(AttachmentFile.sanitizedFilename("", index: 0) == expectedFallback(index: 0))
+        #expect(AttachmentFile.sanitizedFilename("   ", index: 2) == expectedFallback(index: 2))
+        #expect(AttachmentFile.sanitizedFilename(".", index: 0) == expectedFallback(index: 0))
+        #expect(AttachmentFile.sanitizedFilename("..", index: 1) == expectedFallback(index: 1))
+        #expect(AttachmentFile.sanitizedFilename("...", index: 0) == expectedFallback(index: 0))
+        #expect(AttachmentFile.sanitizedFilename("/", index: 0) == expectedFallback(index: 0))
+        #expect(AttachmentFile.sanitizedFilename("///", index: 4) == expectedFallback(index: 4))
     }
 
     @Test("Control characters are dropped, surrounding space is trimmed")

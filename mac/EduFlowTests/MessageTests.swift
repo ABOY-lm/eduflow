@@ -435,7 +435,20 @@ struct MessageTests {
         #expect(file.lastPathComponent == "Packliste.pdf")
         #expect((try? Data(contentsOf: file)) == "datei".data(using: .utf8))
         #expect(MessagesRepository.safeFilename("../geheim.txt", index: 0) == ".._geheim.txt")
-        #expect(MessagesRepository.safeFilename("   ", index: 2) == "Datei 3")
-        #expect(MessagesRepository.safeFilename(".", index: 0) == "Datei 1")
+        #expect(MessagesRepository.safeFilename("   ", index: 2) == expectedFallback(index: 2))
+        #expect(MessagesRepository.safeFilename(".", index: 0) == expectedFallback(index: 0))
+    }
+
+    /// Numbered fallback name as the (localized) implementation produces
+    /// it: the expectation follows the bundle locale ("File …" in English,
+    /// "Datei …" in German), so the pin stays valid on any test host.
+    private func expectedFallback(index: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "messages_file_fallback", value: "File %d",
+                comment: "Messages: attachment filename fallback"
+            ),
+            index + 1
+        )
     }
 }

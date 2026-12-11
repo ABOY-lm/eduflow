@@ -4542,6 +4542,12 @@
       "comment" : "Anmeldung: Schulhinweis",
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which school do you belong to?"
+          }
+        },
         "af" : {
           "stringUnit" : {
             "state" : "translated",
@@ -66901,6 +66907,12 @@
       "comment" : "UI-Literal",
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subdomain (optional)"
+          }
+        },
         "af" : {
           "stringUnit" : {
             "state" : "new",
@@ -75390,6 +75402,12 @@
       "comment" : "UI-Literal",
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "e.g. my-school"
+          }
+        },
         "af" : {
           "stringUnit" : {
             "state" : "new",
@@ -75570,6 +75588,12 @@
       "comment" : "UI-Literal",
       "extractionState" : "stale",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which school do you belong to?"
+          }
+        },
         "af" : {
           "stringUnit" : {
             "state" : "new",
@@ -78156,7 +78180,836 @@
           }
         }
       }
+    },
+    "Account" : {
+      "comment" : "Account",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account"
+          }
+        }
+      }
+    },
+    "account_school_connected" : {
+      "comment" : "Settings: connected school",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · connected"
+          }
+        }
+      }
+    },
+    "account_unavailable" : {
+      "comment" : "Settings: account information unavailable",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account information is unavailable right now."
+          }
+        }
+      }
+    },
+    "auth_2fa_countdown" : {
+      "comment" : "Two-factor: countdown",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code expires in %@"
+          }
+        }
+      }
+    },
+    "auth_2fa_expired_countdown" : {
+      "comment" : "Two-factor: expired",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code expired — returning to sign-in …"
+          }
+        }
+      }
+    },
+    "auth_2fa_validity" : {
+      "comment" : "Two-factor: validity hint",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in step is valid for 10 minutes."
+          }
+        }
+      }
+    },
+    "common_at_time" : {
+      "comment" : "Relative time: today at",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today at %@"
+          }
+        }
+      }
+    },
+    "common_decrease" : {
+      "comment" : "Stepper: decrease",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decrease"
+          }
+        }
+      }
+    },
+    "common_increase" : {
+      "comment" : "Stepper: increase",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Increase"
+          }
+        }
+      }
+    },
+    "common_just_now" : {
+      "comment" : "Relative time: just now",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        }
+      }
+    },
+    "common_move_down" : {
+      "comment" : "Action: move down",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move down"
+          }
+        }
+      }
+    },
+    "common_move_up" : {
+      "comment" : "Action: move up",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move up"
+          }
+        }
+      }
+    },
+    "common_off" : {
+      "comment" : "Toggle: off",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "common_offline_cache" : {
+      "comment" : "Offline hint: saved-data time",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing saved data from %@ — the server is not reachable."
+          }
+        }
+      }
+    },
+    "common_on" : {
+      "comment" : "Toggle: on",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "common_refresh" : {
+      "comment" : "Action: refresh",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        }
+      }
+    },
+    "compose_body_too_long" : {
+      "comment" : "Messages: compose body too long",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message is too long (maximum 5,000 characters)."
+          }
+        }
+      }
+    },
+    "devices_current" : {
+      "comment" : "Devices: current session",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device"
+          }
+        }
+      }
+    },
+    "devices_current_unknown" : {
+      "comment" : "Devices: current session undetermined",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device cannot be determined from the server data, so no session is marked."
+          }
+        }
+      }
+    },
+    "messages_attachment_download_failed" : {
+      "comment" : "Messages: attachment download failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't download %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "messages_attachment_downloading" : {
+      "comment" : "Messages: attachment downloading",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading …"
+          }
+        }
+      }
+    },
+    "messages_attachment_open" : {
+      "comment" : "Messages: open attachment",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open attachment"
+          }
+        }
+      }
+    },
+    "messages_attachment_open_action" : {
+      "comment" : "Messages: open attachment action",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "messages_attachment_open_failed" : {
+      "comment" : "Messages: attachment open failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open %1$@."
+          }
+        }
+      }
+    },
+    "messages_attachment_opened" : {
+      "comment" : "Messages: attachment opened",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened %1$@"
+          }
+        }
+      }
+    },
+    "messages_attachment_save" : {
+      "comment" : "Messages: save attachment",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save attachment"
+          }
+        }
+      }
+    },
+    "messages_attachment_save_action" : {
+      "comment" : "Messages: save attachment action",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save…"
+          }
+        }
+      }
+    },
+    "messages_attachment_save_failed" : {
+      "comment" : "Messages: attachment save failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save %1$@."
+          }
+        }
+      }
+    },
+    "messages_attachment_save_prompt" : {
+      "comment" : "Messages: save attachment (dialog button)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "messages_attachment_save_title" : {
+      "comment" : "Messages: save attachment (dialog title)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Attachment"
+          }
+        }
+      }
+    },
+    "messages_attachment_saved" : {
+      "comment" : "Messages: attachment saved",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved %1$@"
+          }
+        }
+      }
+    },
+    "messages_attachment_saving" : {
+      "comment" : "Messages: attachment saving",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving …"
+          }
+        }
+      }
+    },
+    "messages_empty_files" : {
+      "comment" : "Messages: empty, no files",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No messages with files."
+          }
+        }
+      }
+    },
+    "messages_empty_unread" : {
+      "comment" : "Messages: empty, all read",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All read. Well done."
+          }
+        }
+      }
+    },
+    "messages_filter_files" : {
+      "comment" : "Messages: filter with files",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With files"
+          }
+        }
+      }
+    },
+    "messages_filter_unread" : {
+      "comment" : "Messages: filter unread",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unread"
+          }
+        }
+      }
+    },
+    "notif_new_grade_title" : {
+      "comment" : "Notification: title for a new grade",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New grade"
+          }
+        }
+      }
+    },
+    "notif_new_homework_title" : {
+      "comment" : "Notification: title for new homework",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New homework"
+          }
+        }
+      }
+    },
+    "notif_new_message_fallback" : {
+      "comment" : "Notification: body when the message has no text",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have a new message"
+          }
+        }
+      }
+    },
+    "notif_new_message_title" : {
+      "comment" : "Notification: title for a new message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New message"
+          }
+        }
+      }
+    },
+    "school_agenda_undated" : {
+      "comment" : "School: undated event",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No date"
+          }
+        }
+      }
+    },
+    "school_next_week" : {
+      "comment" : "School: next week",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next →"
+          }
+        }
+      }
+    },
+    "school_prev_week" : {
+      "comment" : "School: previous week",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "← Previous week"
+          }
+        }
+      }
+    },
+    "school_tab_count_format" : {
+      "comment" : "School: tab label with count",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$d"
+          }
+        }
+      }
+    },
+    "server_url_invalid" : {
+      "comment" : "Server URL invalid",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid server address. Enter an IP address or host name, optionally with port (e.g. 192.168.1.5)."
+          }
+        }
+      }
+    },
+    "settings_cache_cleared_both" : {
+      "comment" : "Settings: server and local cache cleared",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache cleared (%d on the server, %d local entries removed)."
+          }
+        }
+      }
+    },
+    "settings_max_homework_label" : {
+      "comment" : "Settings: max open homework",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max. open homework"
+          }
+        }
+      }
+    },
+    "settings_max_unread_label" : {
+      "comment" : "Settings: max unread messages",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max. unread messages"
+          }
+        }
+      }
+    },
+    "settings_notif_denied" : {
+      "comment" : "Settings: notifications denied",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are denied in System Settings, so EduFlow cannot show them. Allow notifications for EduFlow there to turn them back on."
+          }
+        }
+      }
+    },
+    "settings_notif_grades" : {
+      "comment" : "Settings: notify grades",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grades"
+          }
+        }
+      }
+    },
+    "settings_notif_homework" : {
+      "comment" : "Settings: notify homework",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Homework"
+          }
+        }
+      }
+    },
+    "settings_notif_messages" : {
+      "comment" : "Settings: notify messages",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages"
+          }
+        }
+      }
+    },
+    "settings_notif_open_system_settings" : {
+      "comment" : "Settings: open System Settings",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "settings_weather_none" : {
+      "comment" : "Settings: weather city search without result",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cities found"
+          }
+        }
+      }
+    },
+    "settings_weather_searching" : {
+      "comment" : "Settings: weather city search running",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching cities…"
+          }
+        }
+      }
+    },
+    "settings_theme_mode" : {
+      "comment" : "Settings: theme mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theme mode"
+          }
+        }
+      }
+    },
+    "settings_accent_color" : {
+      "comment" : "Settings: accent color",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accent color:"
+          }
+        }
+      }
+    },
+    "settings_theme_light" : {
+      "comment" : "Settings: theme light",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        }
+      }
+    },
+    "settings_theme_light_desc" : {
+      "comment" : "Settings: theme light description",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always light design"
+          }
+        }
+      }
+    },
+    "settings_theme_dark" : {
+      "comment" : "Settings: theme dark",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        }
+      }
+    },
+    "settings_theme_dark_desc" : {
+      "comment" : "Settings: theme dark description",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always dark design"
+          }
+        }
+      }
+    },
+    "settings_theme_system_desc" : {
+      "comment" : "Settings: theme system description",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows system light/dark"
+          }
+        }
+      }
+    },
+    "settings_notif_title" : {
+      "comment" : "Settings: notifications title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "settings_notif_desc" : {
+      "comment" : "Settings: notifications description",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EduFlow checks for new entries in the background and shows a local notification."
+          }
+        }
+      }
+    },
+    "settings_notif_permission_hint" : {
+      "comment" : "Settings: notification permission hint",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS asks for permission the first time you turn a category on."
+          }
+        }
+      }
+    },
+    "grades_overall_average" : {
+      "comment" : "Grades: overall average",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overall average"
+          }
+        }
+      }
+    },
+    "grades_overall_average_caption" : {
+      "comment" : "Grades: overall average caption",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overall avg. weighted"
+          }
+        }
+      }
+    },
+    "grades_overall_no_data" : {
+      "comment" : "Grades: overall average without data",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough data yet — no classic grades (1–6) to average."
+          }
+        }
+      }
+    },
+    "onboarding_checking_connection" : {
+      "comment" : "Onboarding: checking connection",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking connection …"
+          }
+        }
+      }
+    },
+    "settings_local_cache_cleared" : {
+      "comment" : "Settings: only local cache cleared",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Local cache cleared (%lld entry removed); the server cache could not be cleared."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Local cache cleared (%lld entries removed); the server cache could not be cleared."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "settings_local_cache_size" : {
+      "comment" : "Settings: local cache count and size",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Local cache: %lld entry, %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Local cache: %lld entries, %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "grades_overall_count" : {
+      "comment" : "Grades: counted classic grades (overall average)",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld classic grade counted · weighted"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld classic grades counted · weighted"
+                }
+              }
+            }
+          }
+        }
+      }
     }
+
   },
   "version" : "1.0"
 }

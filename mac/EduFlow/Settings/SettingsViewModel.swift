@@ -41,10 +41,10 @@ public final class SettingsViewModel {
         String(
             format: NSLocalizedString(
                 "settings_local_cache_size",
-                value: "Local cache: %d entries, %@",
-                comment: "Einstellungen: lokaler Cache, Anzahl und Größe"
+                value: "Local cache: %lld entries, %@",
+                comment: "Settings: local cache count and size"
             ),
-            localCacheCount,
+            Int64(localCacheCount),
             ByteCountFormatter.string(
                 fromByteCount: Int64(localCacheSizeInBytes), countStyle: .file
             )
@@ -155,10 +155,10 @@ public final class SettingsViewModel {
         String(
             format: NSLocalizedString(
                 "settings_local_cache_cleared",
-                value: "Local cache cleared (%d entries removed); the server cache could not be cleared.",
-                comment: "Einstellungen: nur lokaler Cache geleert"
+                value: "Local cache cleared (%lld entries removed); the server cache could not be cleared.",
+                comment: "Settings: only local cache cleared"
             ),
-            removedCount
+            Int64(removedCount)
         )
     }
 

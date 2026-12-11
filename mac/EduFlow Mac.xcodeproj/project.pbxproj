@@ -140,7 +140,7 @@
 				};
 			};
 			buildConfigurationList = 5429BB095D2F517D8560892A /* Build configuration list for PBXProject "EduFlow" */;
-			developmentRegion = de;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,

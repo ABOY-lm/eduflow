@@ -43,10 +43,10 @@ struct OverviewSection: View {
                         Text(LocalizedStringKey(Self.overviewOrderLabels[key] ?? key))
                             .font(UberFont.text(14, weight: .semibold))
                         Spacer()
-                        IconButton(icon: "chevron.up", label: "Move up", help: "Move section up", disabled: index == 0) {
+                        IconButton(icon: "chevron.up", label: NSLocalizedString("common_move_up", value: "Move up", comment: "Action: move up"), help: NSLocalizedString("Bereich nach oben verschieben", value: "Move section up", comment: "Settings: move section up"), disabled: index == 0) {
                             moveOverviewOrder(from: index, by: -1)
                         }
-                        IconButton(icon: "chevron.down", label: "Move down", help: "Move section down", disabled: index == order.count - 1) {
+                        IconButton(icon: "chevron.down", label: NSLocalizedString("common_move_down", value: "Move down", comment: "Action: move down"), help: NSLocalizedString("Bereich nach unten verschieben", value: "Move section down", comment: "Settings: move section down"), disabled: index == order.count - 1) {
                             moveOverviewOrder(from: index, by: 1)
                         }
                     }
