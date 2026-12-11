@@ -136,14 +136,42 @@ Tests use a fake `ApiService`.
 
 The macOS application uses SwiftUI, Swift 5 language mode, macOS 14+, and
 system frameworks. Its design follows the web application, including the
-pill navigation and accent colors; light/dark appearance follows the system.
-The app uses an observable store, feature-level views/view models/repositories,
+pill navigation and accent colors. Settings offer light, dark, and system
+appearance modes (stored as `de.eduflow.themeMode`, default system). The
+app uses an observable store, feature-level views/view models/repositories,
 one `APIClient`, and one `TokenStore`.
 
-Implemented areas include authentication, settings and devices, messages,
-homework, grades, timetable, dashboard, and school events/substitutions.
-DTOs should remain aligned with `@eduflow/contracts`, and user-facing error
-text should follow the backend catalog.
+Implemented areas include authentication and onboarding (versioned at v2,
+with legacy-flag migration), settings and devices, messages, homework,
+grades, timetable, dashboard, and school events/substitutions. Settings
+include a profile/school card from `/me`, debounced weather-city
+autocomplete via `/wetter/suche`, notification toggles, local-cache
+entry count/size with clear, and server-URL normalization (as on Android,
+applied in Settings and onboarding; invalid input is rejected). Messages
+support unread and with-files filters, compose with a 5000 UTF-16-unit
+body limit and recipient search by name, role, and detail, and — after
+download — per-attachment Open, Save… (save panel defaulting to
+Downloads), and Share. Grades show an overall weighted-average card. The
+timetable supports trackpad-swipe day/week stepping and a Today
+affordance. Devices refresh by button, pull, or Cmd+R and mark the
+current session by the server flag or a token-hash match, with an
+explicit notice when neither determines it. `UberFont` maps sizes to
+relative Dynamic Type text styles, which macOS does not vary today
+(inert).
+
+Notifications are local only: while the app runs and the user is logged
+in, the app polls every 15 minutes — no push and no background service.
+Messages, homework, and grades toggles default on; permission is asked
+on first enable or first scheduler start, and the denied state links to
+System Settings. Tapping a notification opens the matching screen
+(queued until UI/login is ready). Baselines advance silently when
+permission is denied or a category is disabled, so re-enabling does not
+replay old items. Seen message IDs are capped at 2000; logout clears
+seen IDs, notification baselines, demo flags, and the local cache, while
+notification preferences survive.
+
+DTOs should remain aligned with `@eduflow/contracts`, and user-facing
+error text should follow the backend catalog.
 
 The local API normally runs on `http://127.0.0.1:3000`. Build and test with:
 
@@ -181,8 +209,9 @@ the web design in `apps/web/src/app/uber.css`.
 - Web: `apps/web/messages/en.json`, accessed through `t()`.
 - Backend: `apps/api/src/messages/en.json`, accessed through `t()`.
 - Android: `values/strings.xml`, accessed through `stringResource`.
-- macOS: `Localizable.xcstrings`; use `NSLocalizedString` where needed for
-  dynamic strings.
+- macOS: `Localizable.xcstrings` (English source; `developmentRegion = en`
+  in the Xcode project); use `NSLocalizedString` where needed for dynamic
+  strings.
 - Translation catalogs other than English are managed by Crowdin. Do not
   edit them manually.
 - Keep API codes, status/type values, and routes stable and untranslated.
